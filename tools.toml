@@ -1,0 +1,74 @@
+# bootup 工具清单 —— 唯一真相源（docs/TOOLCHAIN.md §5.5.3）
+# SKELETON: 结构与字段为占位示意，值来自设计文档，尚未被代码读取。
+
+[settings]
+default_profile = "base"          # minimal | base | full
+mirror_provider = "ustc"          # ustc (默认) | tuna | nju
+proxy_port = 7897                 # 可选，默认 7897
+state_dir = "~/.local/state/bootup"
+
+# ── 镜像站（§3.4）─────────────────────────────────────────────
+[providers.ustc]
+name = "中国科学技术大学"
+apt = "https://mirrors.ustc.edu.cn/ubuntu"
+dnf = "https://mirrors.ustc.edu.cn/fedora"
+brew = "https://mirrors.ustc.edu.cn/homebrew-bottles"
+brew_api = "https://mirrors.ustc.edu.cn/homebrew-bottles/api"
+
+[providers.tuna]
+name = "清华大学 TUNA"
+apt = "https://mirrors.tuna.tsinghua.edu.cn/ubuntu"
+dnf = "https://mirrors.tuna.tsinghua.edu.cn/fedora"
+brew = "https://mirrors.tuna.tsinghua.edu.cn/homebrew-bottles"
+brew_api = "https://mirrors.tuna.tsinghua.edu.cn/homebrew-bottles/api"
+# TODO: brew.git 路径实测 404，不可作为 HOMEBREW_BREW_GIT_REMOTE（§1.7）
+
+[providers.nju]
+name = "南京大学"
+apt = "https://mirrors.nju.edu.cn/ubuntu"
+dnf = "https://mirrors.nju.edu.cn/fedora"
+brew = "https://mirrors.nju.edu.cn/homebrew-bottles"
+brew_api = ""                     # NJU 无 /api 端点
+
+# ── 代理（§3.6）───────────────────────────────────────────────
+[proxy]
+port = 7897
+host = "127.0.0.1"
+http = "http://127.0.0.1:7897"
+socks5 = "socks5://127.0.0.1:7897"
+no_proxy = "localhost,127.0.0.1,::1"
+
+# ── 工具清单（§1.5 版本闸门实测值见 §1.6–1.8）─────────────────
+[[tool]]
+name = "neovim"
+priority = "P1"
+min_version = "0.11.2"            # LazyVim 硬性要求
+channels = [
+  { os = "linux", type = "tarball", asset = "nvim-linux-{arch}.tar.gz", dest = "~/.local/opt" },
+  { os = "macos", type = "tarball", asset = "nvim-macos-{arch}.tar.gz", dest = "~/.local/opt" },
+]
+package = { deb = "neovim", rpm = "neovim", brew = "neovim" }
+config_path = "~/.config/nvim"
+shared_config = true
+
+[[tool]]
+name = "starship"
+priority = "P1"
+channels = [
+  { os = "linux", type = "install_script", url = "https://starship.rs/install.sh" },
+]
+package = { deb = "starship", rpm = "starship", brew = "starship" }
+config_path = "~/.config/starship.toml"
+shared_config = true
+
+[[tool]]
+name = "fish"
+priority = "P1"
+min_version = "3.4.0"             # starship 支持下限
+package = { deb = "fish", rpm = "fish", brew = "fish" }
+config_path = "~/.config/fish"
+shared_config = true
+post_install = "shell"            # 设默认 shell / 写 conf.d
+
+# TODO: 补齐其余工具（gh / mise / opencode / btop / zoxide / tree-sitter /
+#       lazygit / ripgrep / fd / qemu / rex / Pi Agent），见 docs/TOOLCHAIN.md §5
