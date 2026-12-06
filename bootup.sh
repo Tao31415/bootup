@@ -102,8 +102,10 @@ resolve_repo() {
             BOOTUP_RESOURCES_URL="$BOOTUP_REPO/releases/latest/download/resources.tar.gz"
             ;;
         *)
-            # Gitee 不支持 /releases/latest/download/<file>（实测 404），直接用 archive 兜底
+            # Gitee 不支持 /releases/latest/download/<file>（实测 404），
+            # 但带明确 tag 的 /releases/download/<tag>/<file> 可用（实测 200）
             BOOTUP_ARCHIVE_URL="$BOOTUP_REPO/repository/archive/main.tar.gz"
+            BOOTUP_RESOURCES_URL="$BOOTUP_REPO/releases/download/shell-latest/resources.tar.gz"
             ;;
     esac
 }
