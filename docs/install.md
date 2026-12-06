@@ -3,7 +3,19 @@
 > 整理日期：2026-12-06 · 安装来源：上游官方文档 / GitHub Releases（asset 名实测核对）
 > 结构化数据在 [`tools.toml`](../tools.toml)，执行模型见 `TOOLCHAIN.md` §5.5.8。
 
-## 0. 总表
+## 0. 一键 bootstrap
+
+`bootup.sh` 支持管道执行（**必须用 `bash`**，dash 不支持 `pipefail`）：
+
+```bash
+curl -fsSL https://gitee.com/tao2333/bootup/raw/main/bootup.sh | bash
+```
+
+脚本发现身旁没有 `resources/` 时会自动拉取仓库到 `~/.local/share/bootup`（`BOOTUP_HOME` 可覆盖）：
+优先 `git clone --depth 1`，git 不可用则下载 Gitee archive tarball；拉取完成后继续工具安装与配置。
+若资源已存在则直接复用，不重复下载。`--dry-run` 只打印拉取动作，`--doctor` 完全只读。
+
+## 1. 总表
 
 安装方式四类：**install.sh**（curl 执行）、**pkg**（brew / dnf / apt）、**binary**（上游预编译单文件）、**tarball / git**（解压整包 / 克隆仓库）。
 

@@ -1,8 +1,31 @@
 # bootup
 
-> 状态：**项目骨架 / 占位代码**（2026-12-05）。所有命令与包均为占位，运行会输出 `not implemented`。
+> 状态：**Go 部分仍为骨架 / 占位代码**；**简化版 `bootup.sh` 已可用**（2026-12-06）。
 > 目标：把 `docs/TOOLCHAIN.md` 里的跨平台开发环境方案产品化 —— **Shell 编排（可审计） + Go 交互（Bubble Tea） + TOML 数据**。
 > 仓库：`git@gitee.com:tao2333/bootup.git`（Gitee 为主，后续可加 GitHub 镜像）。
+
+## 快速开始（简化版 bootup.sh）
+
+Linux 新设备一条命令（**必须用 `bash`，不要用 `sh`** —— 脚本用了 `pipefail`，dash 不支持）：
+
+```bash
+curl -fsSL https://gitee.com/tao2333/bootup/raw/main/bootup.sh | bash
+```
+
+管道执行时脚本附近没有 `resources/`，会自动**自举**：把仓库克隆到
+`~/.local/share/bootup`（可用 `BOOTUP_HOME` 覆盖），拉取 `resources/` 后再走正常流程。
+git 不可用时回退到下载 Gitee archive tarball。若本机已有 `resources/`，则不会重复拉取。
+
+```bash
+bash bootup.sh --dry-run                  # 预览全部变更
+bash bootup.sh --doctor                   # 只读自检
+bash bootup.sh --shell fish|zsh|bash      # 非交互指定默认 shell
+bash bootup.sh --completion fish          # 生成补全脚本
+bash bootup.sh --version                  # 版本与项目信息
+```
+
+职责划分：**包管理全部交给 mise**，脚本只负责 Nerd Font、shell 初始化配置、默认 shell 与 LazyVim。
+详见 [`docs/install.md`](docs/install.md)。
 
 ## 设计文档
 
@@ -14,6 +37,10 @@
 
 ```
 bootup/
+├── bootup.sh                    # 简化版引导脚本（自举 + mise 安装 + 配置）
+├── resources/                   # 默认配置文件 + FiraCode Nerd Font
+│   ├── fish/conf.d/             # mise / starship / zoxide 片段
+│   └── starship.toml
 ├── go.mod                       # module gitee.com/tao2333/bootup
 ├── cmd/bootup/main.go           # CLI 入口（当前为 stdlib 占位，待换 Cobra）
 ├── internal/
