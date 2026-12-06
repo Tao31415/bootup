@@ -80,6 +80,12 @@ curl -fsSL https://github.com/Tao31415/bootup/releases/latest/download/bootup-sh
 - [`docs/install.md`](docs/install.md) — 各工具安装方式与配置步骤
 - [`docs/TOOLCHAIN.md`](docs/TOOLCHAIN.md) — 设计背景与实测记录
 
+## 版本
+
+版本号是 `bootup.sh` 顶部的 `BOOTUP_VERSION`（当前 `0.1.0`），用 `--version` 查看。
+发布时手动按语义化版本递增：修复用 `0.1.x`，新功能用 `0.x.0`。
+脚本每天最多检查一次远端同名分支的版本号并提示更新。
+
 ## License
 
 [MIT](LICENSE)

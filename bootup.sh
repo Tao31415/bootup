@@ -395,7 +395,7 @@ check_update() {
     fi
     mkdir -p "$STATE_DIR"
     printf '%s\n' "$now" > "$marker"
-    remote=$(curl -fsSL --max-time 8 "$BOOTUP_REPO/raw/main/bootup.sh" 2>/dev/null \
+    remote=$(curl -fsSL --max-time 8 "$BOOTUP_REPO/raw/shell-only/bootup.sh" 2>/dev/null \
         | sed -n 's/^BOOTUP_VERSION="\([^"]*\)".*/\1/p' | head -1) || true
     if [ -n "$remote" ] && [ "$remote" != "$BOOTUP_VERSION" ]; then
         log "有新版本可用: $BOOTUP_VERSION -> $remote（$BOOTUP_REPO）"
