@@ -1,0 +1,109 @@
+# Powerlevel10k "lean" look reproduced with Starship.
+# Reference: ~/.p10k.zsh (wizard: nerdfont-v3, small icons, unicode, lean,
+# 24h time, 1 line, compact, few icons, concise, transparent background).
+# Colors use the exact ANSI 256 codes from ~/.p10k.zsh, not ANSI 16-color names.
+"$schema" = 'https://starship.rs/config-schema.json'
+
+add_newline = false
+
+# Left: dir + vcs + prompt_char. Right: status + duration + jobs + time.
+format = """
+$directory\
+$git_branch\
+$git_status\
+$character"""
+
+right_format = """
+$status\
+$cmd_duration\
+$jobs\
+$time $username$hostname"""
+
+[directory]
+# p10k: DIR_FOREGROUND=31, transparent background, no icon.
+format = "[$path]($style)"
+style = "31"
+home_symbol = "~"
+# p10k: SHOW_RULER=false; normally renders the full path (red separators,
+# bold names), shortening only where needed in git repos. Starship has no
+# equivalent of truncate_to_unique, so keep the whole path here.
+truncation_length = 0
+read_only = ""
+# Keep the portion before the git root (p10k shows the full path in repos too).
+repo_root_format = "[$before_root_path]($style)[$repo_root](bold)[$path]($style)[$read_only]($read_only_style)"
+
+[git_branch]
+# p10k custom formatter: branch in green (76), ":remote" in default fg,
+# no branch icon, truncate names longer than 32 chars.
+symbol = ""
+format = " [$branch(:$remote_branch)]($style)"
+style = "76"
+truncation_length = 32
+truncation_symbol = "…"
+ignore_branches = []
+
+[git_status]
+# p10k: clean=76, modified/staged=178, untracked=39, conflicted=196, no icons.
+format = "$ahead_behind$staged$modified$untracked$renamed$deleted$conflicted$stashed"
+ahead = " [⇡${count}](76)"
+behind = " [⇣${count}](76)"
+diverged = " [⇣${behind_count}⇡${ahead_count}](76)"
+stashed = " [*$count](76)"
+modified = " [!$count](178)"
+staged = " [+$count](178)"
+untracked = " [?$count](39)"
+renamed = ""
+deleted = ""
+conflicted = " [~$count](196)"
+
+[character]
+# p10k: ❯ green (76) on success, red (196) on error; ❮ in vi command mode.
+format = "$symbol "
+success_symbol = "[❯](76)"
+error_symbol = "[❯](196)"
+vimcmd_symbol = "[❮](76)"
+vimcmd_replace_one_symbol = "[❮](76)"
+vimcmd_replace_symbol = "[❮](76)"
+vimcmd_visual_symbol = "[❮](76)"
+
+[status]
+# p10k: STATUS_OK=false, STATUS_ERROR=false (prompt_char already shows state).
+disabled = true
+
+[cmd_duration]
+# p10k: THRESHOLD=3s, PRECISION=0, FOREGROUND=101, no icon, "d h m s".
+format = " [$duration](101)"
+min_time = 3000
+show_milliseconds = false
+
+[jobs]
+# p10k: BACKGROUND_JOBS_VERBOSE=false, FOREGROUND=70, icon ⚙ (nerdfont-v3).
+symbol = "⚙"
+format = "[$symbol](70) "
+
+[time]
+# p10k: TIME_FOREGROUND=66, FORMAT='%D{%H:%M:%S}', no icon.
+disabled = false
+format = "[$time](66)"
+time_format = "%H:%M:%S"
+utc_time_offset = "local"
+
+[username]
+# Show user even without SSH. Module variable is $user (not $username).
+show_always = true
+style_user = "76"
+style_root = "196"
+format = "[$user]($style)"
+
+[hostname]
+ssh_only = false       # default true hides it locally
+trim_at = ""           # default "." truncates at first dot
+style = "31"
+format = "[@$hostname]($style) "
+
+# Display-only aliases: real user/host names on the system stay unchanged.
+[username.aliases]
+mac = "tao"
+
+[hostname.aliases]
+Mac = "mac"

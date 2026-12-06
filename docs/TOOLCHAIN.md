@@ -1328,6 +1328,148 @@ neovim = "latest"
 
 > 注意：neovim 在 Ubuntu 24.04 上 apt 版本过低（0.9.5 < 0.11.2），导出的 `mise.toml` 只声明了包管理器通道 —— **实际安装仍需由 `bootup` 的版本闸门决策**（走 upstream tarball）。导出器如实反映"想装什么"，闸门决定"怎么装"。
 
+### 5.5.8 安装 / 配置执行器设计（2026-12-06 新增）
+
+> 目标：在 `tools.toml` 里声明"怎么装 + 装完做什么"，由 `bootup` 解析成执行计划并逐步执行。
+> 本节是 §5.5.3 数据模型的**扩展**（新增 `[[tool.channel]]` / `[[tool.config]]`），不替换现有字段。
+
+#### 设计动机
+
+一个软件在 macOS / Linux 下通常有 2–4 种安装方式（官方 install.sh / 包管理器 / 上游预编译二进制 / git clone），装完之后还有三类行为：
+
+| 类别 | 例子 | 语义 |
+|---|---|---|
+| 安装步骤 | `curl ... \| sh`、`brew install`、`tar -xzf` | 让二进制出现在 PATH |
+| 一次性配置动作 | LazyVim 备份旧配置、`rm -rf ~/.config/nvim/.git` | 只执行一次，做完即弃 |
+| 持久化配置片段 | `starship init fish \| source`、`zoxide init fish \| source` | **必须写入 shell 配置文件**，不是执行一次就结束 |
+
+> ⚠️ 关键区分：`zoxide init fish | source` 在子进程里 `exec` 一次不会有任何持久效果。
+> 正确做法是把这行写进 `~/.config/fish/conf.d/zoxide.fish`，由 fish 每次启动时 source。
+> 因此执行器必须有 `write` 动作，不能只有 `exec`。
+
+#### 类型化动作（不允许自由 shell 字符串）
+
+| action | 用途 | 关键字段 |
+|---|---|---|
+| `run` | 一次性命令（备份、删 `.git`） | `argv` + `check` |
+| `write` | 写配置文件 / conf.d 片段 | `path` + `template` + `mode` |
+| `append_line` | 向 PATH 等配置追加一行 | `path` + `line` |
+| `link` | 建软链（`fd`→`fdfind`、`bat`→`batcat`） | `src` + `dst` |
+| `script` | 逃生舱：官方 install.sh / `curl \| sh` | `url` + `shell` + `sha256` |
+
+所有命令用 **argv 数组** 表示，不做字符串拼接；`{arch}` / `{os}` / `{home}` 等占位符从白名单展开，避免注入。
+
+#### TOML 数据模型（示例）
+
+```toml
+[[tool]]
+name = "zoxide"
+priority = "P1"
+package = { deb = "zoxide", rpm = "zoxide", brew = "zoxide" }
+
+[[tool.channel]]                       # 可多条，由 gate 决定走哪条
+os = "linux"
+type = "binary"                        # pkg | binary | tarball | install_script | git
+url = "https://github.com/ajeetdsouza/zoxide/releases/download/0.11.0"
+asset = { x86_64 = "zoxide-0.11.0-x86_64-unknown-linux-musl.tar.gz", arm64 = "zoxide-0.11.0-aarch64-unknown-linux-musl.tar.gz" }
+check = "zoxide --version"
+
+[[tool.config]]
+when = "post_install"
+action = "write"
+path = "~/.config/fish/conf.d/zoxide.fish"
+template = "zoxide init fish | source"
+```
+
+#### 执行流程
+
+```
+解析 tools.toml → detect 平台 → gate 定渠道 → 展开 argv/模板 → 生成 plan
+  → --dry-run 打印每一步完整命令 → 逐步执行（check 幂等）→ 写 manifest.json → 可选 verify
+```
+
+1. **版本闸门优先**：有 `min_version` 的软件必须先查仓库候选版本再定渠道（§1.5）；TOML 里的 `channel` 是候选路径，不是硬编码分支。
+2. **幂等**：每个步骤带 `check`（如 `command -v nvim`）；manifest 记录已完成步骤，`--force` 才重跑。
+3. **可审计**：`--dry-run` 必须打印每一步将执行的确切命令与写入内容 —— 这是"Shell 编排可审计"原则的底线（§5.5.1）。
+4. **安全**：凭证不进 TOML（走 `internal/secret`）；`script` 动作的远程脚本尽量带 `sha256` 校验；日志不回显敏感值。
+5. **可移植**：shell 显式指定（`sh` / `bash`），脚本目标 bash 3.2（macOS 自带），不用关联数组 / `${v^^}` / `mapfile`（见 `PORTABILITY-CHECK.md` §1.3）。
+
+#### 二进制安装渠道（`type = "binary"`）
+
+直接下载 GitHub Releases 等上游预编译产物，解压后把单个可执行文件放到 `~/.local/bin`：
+
+- **适合**：gh / btop / zoxide / lazygit / tree-sitter / mise / starship / opencode / nvim
+- **注意**：fish 从 4.9.3 起提供 Linux 独立二进制 `fish-{version}-linux-{arch}.tar.xz`；macOS 只有 `.app.zip` / `.pkg`，走 brew（`mise use github:fish-shell/fish-shell` 在 Linux 实测可用）
+- **与 `tarball` 的区别**：`binary` 只解出单个可执行文件；`tarball` 解包整个目录（如 neovim）
+- 资产名用 `{arch}` / `{os}` 占位，实际命名需按各项目 Releases 实测确认
+- 二进制渠道天然满足"全平台同版本"不变量，应优先于包管理器（§6.3 架构决策）
+
+#### 配置步骤归类速查
+
+| 工具 | 是否需要额外配置 | 说明 |
+|---|---|---|
+| starship | ✅ 写 conf.d | `starship init fish \| source` |
+| zoxide | ✅ 写 conf.d | `zoxide init fish \| source` |
+| fish | ✅ chsh + conf.d | 自身是 shell，承载其他工具的片段 |
+| neovim / LazyVim | ✅ 一次性动作 + PATH | 备份旧配置 → clone starter → `rm -rf .git` → 写 PATH |
+| mise | ✅ 写 conf.d | 激活钩子 |
+| gh / btop / tree-sitter / lazygit / opencode | ❌ 无 | 纯二进制落到 PATH 即可，无 `init \| source` 需求 |
+
+> 结论：**tree-sitter / lazygit 这类工具确实没有额外配置步骤**，装完二进制能用即可。
+> 它们的价值在于给 LazyVim 提供能力（tree-sitter 解析、lazygit 在 nvim 内嵌终端调用），
+> 配置发生在 LazyVim 一侧，不需要 bootup 写 shell 片段。
+
+### 5.5.9 mise 包管理能力实测（2026-12-06）
+
+> 验证 `mise use <tool>` 与 `mise use github:owner/repo` 能否作为 bootup 的**统一安装后端**。
+> 实测环境：Docker 容器 `ubuntu:24.04` / `ubuntu:26.04` / `fedora:44` / `fedora:45`，
+> 每个容器跑 22 个 spec（11 短名 + 11 github backend），mise **2026.12.3**。
+>
+> ⚠️ 宿主机为 Apple Silicon，容器架构均为 **aarch64**（非 x86_64）；x86_64 资产选择需另行验证。
+
+#### 结果矩阵（四平台完全一致）
+
+| 工具 | `mise use <短名>@latest` | `mise use github:owner/repo@latest` | 解析版本 |
+|---|---|---|---|
+| neovim | ✅ | ✅ `github:neovim/neovim` | 0.12.7 |
+| starship | ✅ | ✅ `github:starship/starship` | 1.27.0 |
+| gh | ✅ | ✅ `github:cli/cli` | 2.106.1 |
+| btop | ✅ | ✅ `github:aristocratos/btop` | 1.4.8 |
+| zoxide | ✅ | ✅ `github:ajeetdsouza/zoxide` | 0.11.0 |
+| tree-sitter | ✅ | ✅ `github:tree-sitter/tree-sitter` | 0.27.2 |
+| lazygit | ✅ | ✅ `github:jesseduffield/lazygit` | 0.67.0 |
+| ripgrep | ✅ | ✅ `github:BurntSushi/ripgrep` | 16.0.0 |
+| fd | ✅ | ✅ `github:sharkdp/fd` | 10.5.2 |
+| fish | ❌ registry 无短名 | ✅ `github:fish-shell/fish-shell` | 4.9.3 |
+| opencode | ❌ npm `postinstall` 退出码 127 | ✅ `github:anomalyco/opencode` | 2.4.5 |
+
+补充验证：
+
+- `mise use aqua:fish-shell/fish-shell@latest` ✅ —— 下载 `fish-4.9.3-linux-aarch64.tar.xz`
+- `mise use aqua:anomalyco/opencode@latest` ✅ —— 走预编译包，绕开 npm 的 `postinstall` 失败
+- 反例 `mise use github:git/git@latest` ❌ → `no versions found for github:git/git`（源-only 仓库无 release 资产）
+
+失败详情：
+
+| spec | 错误 |
+|---|---|
+| `fish@latest` | `fish not found in mise tool registry`（短名未注册，但 `aqua:` 前缀可用） |
+| `opencode@latest` | `Failed to install npm:@opencode/cli@latest: lifecycle script postinstall failed ... exited with code Some(127)` |
+| `github:anomalyco/opencode`（Fedora 45 首次） | 120s 超时（131 MB 包，下载速率约 1 MB/s）；重试 300s 上限后 32s 成功 |
+
+#### 结论
+
+1. **`github:` 后端通用性得到验证**：11/11 有预编译 release 资产的仓库全部成功，自动按 OS/arch 选资产，依赖仅 `curl` + 解压工具。适合作为 §5.5.8 `type = "binary"` 渠道的实现后端，可免去手工维护 asset 名表。
+2. **发行版无关**：mise 绕过 apt/dnf，四平台结果零差异。这条路径下 §1.5 版本闸门（如 24.04 的 neovim 0.9.5）**不再触发**，所有平台解析到同一版本，天然满足"全平台同版本"不变量。
+3. **短名 registry 有两个坑**：opencode 映射到 npm（最小容器缺构建环境，`postinstall` 挂掉）；fish 只有 `aqua:` 前缀可用，无短名。bootup 应显式用 `aqua:` / `github:` 前缀，不依赖短名。
+4. **边界**：无 release 资产的仓库（`git/git` 反例）走不通 `github:` 后端，仍需 install.sh / 包管理器兜底；大体积资产需可配超时。
+5. **配置步骤仍需 bootup 自己写**：mise 只负责把二进制放到 PATH，`starship init fish | source` 等 conf.d 片段（§5.5.8）不在其职责内。
+
+> 对架构的影响：可考虑把 `internal/installer` 的 `ChannelPkg` / `ChannelTarball` / `ChannelScript` 收敛为
+> "mise 短名或 `aqua:` 前缀" + "`github:` 后端" + "无 release 资产时的兜底"三种路径；
+> `internal/gate` 的运行时版本查询在 mise 路径上可简化（版本由 mise 解析），但 Toolchain.md §1.5
+> 的包管理器分支仍需保留，用于包管理器兜底路径。
+
 
 ---
 

@@ -1,5 +1,15 @@
-# bootup 工具清单 —— 唯一真相源（docs/TOOLCHAIN.md §5.5.3）
-# SKELETON: 结构与字段为占位示意，值来自设计文档，尚未被代码读取。
+# bootup 工具清单 —— 唯一真相源
+# 设计见 docs/TOOLCHAIN.md §5.5.3 / §5.5.8
+#
+# 结构：
+#   [[tool.channel]]  安装渠道（可多条，由 gate 决定走哪条）
+#                     type = pkg | binary | tarball | install_script | git
+#   [[tool.config]]   安装前后动作
+#                     action = run | write | append_line | link
+#                     when   = pre_install | post_install
+#
+# asset/version 为 GitHub Releases 实测值（2026-12-06 核对），升级时在此更新。
+# 安装来源：docs/install.md
 
 [settings]
 default_profile = "base"          # minimal | base | full
@@ -38,29 +48,100 @@ http = "http://127.0.0.1:7897"
 socks5 = "socks5://127.0.0.1:7897"
 no_proxy = "localhost,127.0.0.1,::1"
 
-# ── 工具清单（§1.5 版本闸门实测值见 §1.6–1.8）─────────────────
+# ══════════════════════════════════════════════════════════════
+#  P1 — 基础工具
+# ══════════════════════════════════════════════════════════════
+
+# ── neovim：apt 24.04 候选 0.9.5 < 0.11.2，必须走 tarball ────
 [[tool]]
 name = "neovim"
 priority = "P1"
 min_version = "0.11.2"            # LazyVim 硬性要求
-channels = [
-  { os = "linux", type = "tarball", asset = "nvim-linux-{arch}.tar.gz", dest = "~/.local/opt" },
-  { os = "macos", type = "tarball", asset = "nvim-macos-{arch}.tar.gz", dest = "~/.local/opt" },
-]
 package = { deb = "neovim", rpm = "neovim", brew = "neovim" }
 config_path = "~/.config/nvim"
 shared_config = true
 
+[[tool.channel]]
+os = "linux"
+type = "tarball"
+url = "https://github.com/neovim/neovim/releases/latest/download"
+asset = { x86_64 = "nvim-linux-x86_64.tar.gz", arm64 = "nvim-linux-arm64.tar.gz" }
+dest = "~/.local/opt"
+check = "nvim --version"
+
+[[tool.channel]]
+os = "macos"
+type = "tarball"
+url = "https://github.com/neovim/neovim/releases/latest/download"
+asset = { x86_64 = "nvim-macos-x86_64.tar.gz", arm64 = "nvim-macos-arm64.tar.gz" }
+dest = "~/.local/opt"
+check = "nvim --version"
+
+[[tool.config]]
+when = "post_install"
+action = "append_line"
+path = "~/.config/fish/conf.d/neovim.fish"
+line = "fish_add_path --path --prepend --move ~/.local/opt/nvim-{os}-{arch}/bin"
+
+# ── LazyVim：neovim 的配置层，非二进制工具 ─────────────────────
+[[tool]]
+name = "lazyvim"
+priority = "P1"
+config_path = "~/.config/nvim"
+shared_config = true
+
+[[tool.channel]]
+type = "git"
+url = "https://github.com/LazyVim/starter"
+dest = "~/.config/nvim"
+
+[[tool.config]]
+when = "pre_install"
+action = "run"
+argv = ["mv", "~/.config/nvim", "~/.config/nvim.bak"]
+check = "test ! -e ~/.config/nvim"
+
+[[tool.config]]
+when = "post_install"
+action = "run"
+argv = ["rm", "-rf", "~/.config/nvim/.git"]
+check = "test ! -d ~/.config/nvim/.git"
+
+# ── starship：24.04/Fedora 主仓库无包，install.sh 或二进制 ─────
 [[tool]]
 name = "starship"
 priority = "P1"
-channels = [
-  { os = "linux", type = "install_script", url = "https://starship.rs/install.sh" },
-]
 package = { deb = "starship", rpm = "starship", brew = "starship" }
 config_path = "~/.config/starship.toml"
 shared_config = true
 
+[[tool.channel]]
+os = "linux"
+type = "binary"
+url = "https://github.com/starship/starship/releases/latest/download"
+asset = { x86_64 = "starship-x86_64-unknown-linux-gnu.tar.gz", arm64 = "starship-aarch64-unknown-linux-musl.tar.gz" }
+check = "starship --version"
+
+[[tool.channel]]
+os = "macos"
+type = "binary"
+url = "https://github.com/starship/starship/releases/latest/download"
+asset = { x86_64 = "starship-x86_64-apple-darwin.tar.gz", arm64 = "starship-aarch64-apple-darwin.tar.gz" }
+check = "starship --version"
+
+[[tool.channel]]
+type = "install_script"
+url = "https://starship.rs/install.sh"
+shell = "sh"                      # install.sh 拒绝在 zsh / 非 POSIX bash 下运行
+check = "starship --version"
+
+[[tool.config]]
+when = "post_install"
+action = "write"
+path = "~/.config/fish/conf.d/starship.fish"
+template = "starship init fish | source"
+
+# ── fish：Linux 有官方独立二进制；macOS 走 brew / pkg ───────────
 [[tool]]
 name = "fish"
 priority = "P1"
@@ -70,5 +151,164 @@ config_path = "~/.config/fish"
 shared_config = true
 post_install = "shell"            # 设默认 shell / 写 conf.d
 
-# TODO: 补齐其余工具（gh / mise / opencode / btop / zoxide / tree-sitter /
-#       lazygit / ripgrep / fd / qemu / rex / Pi Agent），见 docs/TOOLCHAIN.md §5
+# ── zoxide：install.sh 或二进制，无包管理器硬依赖 ───────────────
+[[tool]]
+name = "zoxide"
+priority = "P1"
+package = { deb = "zoxide", rpm = "zoxide", brew = "zoxide" }
+shared_config = true
+
+[[tool.channel]]
+os = "linux"
+type = "binary"
+url = "https://github.com/ajeetdsouza/zoxide/releases/download/0.11.0"
+asset = { x86_64 = "zoxide-0.11.0-x86_64-unknown-linux-musl.tar.gz", arm64 = "zoxide-0.11.0-aarch64-unknown-linux-musl.tar.gz" }
+check = "zoxide --version"
+
+[[tool.channel]]
+os = "macos"
+type = "binary"
+url = "https://github.com/ajeetdsouza/zoxide/releases/download/0.11.0"
+asset = { x86_64 = "zoxide-0.11.0-x86_64-apple-darwin.tar.gz", arm64 = "zoxide-0.11.0-aarch64-apple-darwin.tar.gz" }
+check = "zoxide --version"
+
+[[tool.channel]]
+type = "install_script"
+url = "https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh"
+check = "zoxide --version"
+
+[[tool.config]]
+when = "post_install"
+action = "write"
+path = "~/.config/fish/conf.d/zoxide.fish"
+template = "zoxide init fish | source"
+
+# ── mise：运行时管理，上游二进制或 install.sh ───────────────────
+[[tool]]
+name = "mise"
+priority = "P1"
+package = { deb = "mise", rpm = "mise", brew = "mise" }
+config_path = "~/.config/mise"
+shared_config = true
+
+[[tool.channel]]
+os = "linux"
+type = "binary"
+url = "https://github.com/jdx/mise/releases/download/v2026.12.3"
+asset = { x86_64 = "mise-v2026.12.3-linux-x64-musl.tar.gz", arm64 = "mise-v2026.12.3-linux-arm64-musl.tar.gz" }
+check = "mise --version"
+
+[[tool.channel]]
+os = "macos"
+type = "binary"
+url = "https://github.com/jdx/mise/releases/download/v2026.12.3"
+asset = { x86_64 = "mise-v2026.12.3-macos-x64.tar.gz", arm64 = "mise-v2026.12.3-macos-arm64.tar.gz" }
+check = "mise --version"
+
+[[tool.channel]]
+type = "install_script"
+url = "https://mise.run"
+check = "mise --version"
+
+[[tool.config]]
+when = "post_install"
+action = "write"
+path = "~/.config/fish/conf.d/mise.fish"
+template = "mise activate fish | source"
+
+# ══════════════════════════════════════════════════════════════
+#  P2 — 常用可选（纯二进制，无额外配置步骤）
+# ══════════════════════════════════════════════════════════════
+
+# ── gh：universe 版本过旧（2.45），优先官方 repo 或二进制 ────────
+[[tool]]
+name = "gh"
+priority = "P2"
+package = { deb = "gh", rpm = "gh", brew = "gh" }
+config_path = "~/.config/gh"
+shared_config = true
+
+[[tool.channel]]
+os = "linux"
+type = "binary"
+url = "https://github.com/cli/cli/releases/download/v2.106.1"
+asset = { x86_64 = "gh_2.106.1_linux_amd64.tar.gz", arm64 = "gh_2.106.1_linux_arm64.tar.gz" }
+check = "gh --version"
+
+[[tool.channel]]
+os = "macos"
+type = "binary"
+url = "https://github.com/cli/cli/releases/download/v2.106.1"
+asset = { x86_64 = "gh_2.106.1_macOS_amd64.zip", arm64 = "gh_2.106.1_macOS_arm64.zip" }
+check = "gh --version"
+
+# ── btop：Linux 有 musl 二进制；macOS 上游无预编译包，走 brew ───
+[[tool]]
+name = "btop"
+priority = "P2"
+package = { deb = "btop", rpm = "btop", brew = "btop" }
+shared_config = false
+
+[[tool.channel]]
+os = "linux"
+type = "binary"
+url = "https://github.com/aristocratos/btop/releases/latest/download"
+asset = { x86_64 = "btop-x86_64-unknown-linux-musl.tar.gz", arm64 = "btop-aarch64-unknown-linux-musl.tar.gz" }
+check = "btop --version"
+
+# ── tree-sitter：LazyVim 需要；纯二进制，无额外配置 ─────────────
+[[tool]]
+name = "tree-sitter"
+priority = "P1"
+package = { deb = "tree-sitter-cli", rpm = "tree-sitter-cli", brew = "tree-sitter" }
+shared_config = false
+
+[[tool.channel]]
+os = "linux"
+type = "binary"
+url = "https://github.com/tree-sitter/tree-sitter/releases/latest/download"
+asset = { x86_64 = "tree-sitter-linux-x64.gz", arm64 = "tree-sitter-linux-arm64.gz" }
+check = "tree-sitter --version"
+# .gz 为单文件，需 gunzip + chmod +x 后放入 ~/.local/bin
+
+[[tool.channel]]
+os = "macos"
+type = "binary"
+url = "https://github.com/tree-sitter/tree-sitter/releases/latest/download"
+asset = { x86_64 = "tree-sitter-macos-x64.gz", arm64 = "tree-sitter-macos-arm64.gz" }
+check = "tree-sitter --version"
+
+# ── lazygit：24.04 apt 无包；二进制最省事，无额外配置 ───────────
+[[tool]]
+name = "lazygit"
+priority = "P2"
+package = { deb = "", rpm = "lazygit", brew = "lazygit" }
+shared_config = false
+# deb 留空：Ubuntu 24.04 实测无此包（§1.5）
+
+[[tool.channel]]
+os = "linux"
+type = "binary"
+url = "https://github.com/jesseduffield/lazygit/releases/download/v0.67.0"
+asset = { x86_64 = "lazygit_0.67.0_linux_x86_64.tar.gz", arm64 = "lazygit_0.67.0_linux_arm64.tar.gz" }
+check = "lazygit --version"
+
+[[tool.channel]]
+os = "macos"
+type = "binary"
+url = "https://github.com/jesseduffield/lazygit/releases/download/v0.67.0"
+asset = { x86_64 = "lazygit_0.67.0_darwin_x86_64.tar.gz", arm64 = "lazygit_0.67.0_darwin_arm64.tar.gz" }
+check = "lazygit --version"
+
+# ── opencode：官方无 apt/dnf 包，install.sh ─────────────────────
+[[tool]]
+name = "opencode"
+priority = "P2"
+config_path = "~/.config/opencode"
+shared_config = true
+
+[[tool.channel]]
+type = "install_script"
+url = "https://opencode.ai/v2/install"
+shell = "bash"
+check = "opencode --version"
