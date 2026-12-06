@@ -95,10 +95,16 @@ fail() { printf '\033[1;31m[x]\033[0m %s\n' "$*"; }
 resolve_repo() {
     [ -z "$BOOTUP_REPO" ] && BOOTUP_REPO="$BOOTUP_REPO_DEFAULT"
     BOOTUP_ISSUES="$BOOTUP_REPO/issues"
-    BOOTUP_RESOURCES_URL="$BOOTUP_REPO/releases/latest/download/resources.tar.gz"
+    BOOTUP_RESOURCES_URL=""
     case "$BOOTUP_REPO" in
-        *github.com*) BOOTUP_ARCHIVE_URL="$BOOTUP_REPO/archive/refs/heads/main.tar.gz" ;;
-        *)            BOOTUP_ARCHIVE_URL="$BOOTUP_REPO/repository/archive/main.tar.gz" ;;
+        *github.com*)
+            BOOTUP_ARCHIVE_URL="$BOOTUP_REPO/archive/refs/heads/main.tar.gz"
+            BOOTUP_RESOURCES_URL="$BOOTUP_REPO/releases/latest/download/resources.tar.gz"
+            ;;
+        *)
+            # Gitee 不支持 /releases/latest/download/<file>（实测 404），直接用 archive 兜底
+            BOOTUP_ARCHIVE_URL="$BOOTUP_REPO/repository/archive/main.tar.gz"
+            ;;
     esac
 }
 resolve_repo
@@ -315,7 +321,11 @@ ensure_resources() {
 
     log "本地资源缺失，拉取 bootup 到 $BOOTUP_HOME"
     if [ "$DRY_RUN" -eq 1 ]; then
-        printf '[dry-run] curl -fsSL %s | tar -xz -C %s/resources\n' "$BOOTUP_RESOURCES_URL" "$BOOTUP_HOME"
+        if [ -n "$BOOTUP_RESOURCES_URL" ]; then
+            printf '[dry-run] curl -fsSL %s | tar -xz -C %s/resources\n' "$BOOTUP_RESOURCES_URL" "$BOOTUP_HOME"
+        else
+            printf '[dry-run] curl -fsSL %s | tar -xz（取其中的 resources/）\n' "$BOOTUP_ARCHIVE_URL"
+        fi
         SCRIPT_DIR="$BOOTUP_HOME"
         RESOURCES="$SCRIPT_DIR/resources"
         return 0
