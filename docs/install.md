@@ -12,8 +12,9 @@ curl -fsSL https://gitee.com/tao2333/bootup/raw/main/bootup.sh | bash
 ```
 
 脚本发现身旁没有 `resources/` 时会自动拉取仓库到 `~/.local/share/bootup`（`BOOTUP_HOME` 可覆盖）：
-全程**不依赖 git**：优先下载 Gitee Release 的 `resources.tar.gz`，失败时回退 archive tarball；
-拉取完成后继续工具安装与配置。LazyVim starter 同样走 tarball，不调用 `git clone`。
+全程**不依赖 git**：Gitee 不支持 `releases/latest/download/<file>` 短链（实测 404），
+因此直接下载仓库 archive tarball 并取出 `resources/`；拉取完成后继续工具安装与配置。
+LazyVim starter 同样走 tarball，不调用 `git clone`。
 若资源已存在则直接复用，不重复下载。`--dry-run` 只打印拉取动作，`--doctor` 完全只读。
 
 ## 1. 总表
