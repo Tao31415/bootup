@@ -88,8 +88,8 @@ curl -fsSL https://gitee.com/tao2333/bootup/releases/download/shell-latest/resou
 
 ## 文档
 
-- [`docs/install.md`](docs/install.md) — 各工具安装方式与配置步骤
-- [`docs/TOOLCHAIN.md`](docs/TOOLCHAIN.md) — 设计背景与实测记录
+- [`docs/install.md`](docs/install.md) — 工具清单、手动安装方式与配置落点
+- [`docs/TOOLCHAIN.md`](docs/TOOLCHAIN.md) — 设计取舍与平台实测记录
 
 ## 版本
 
