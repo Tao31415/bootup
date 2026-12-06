@@ -327,7 +327,7 @@ ensure_resources() {
     # 优先下载 Release 中的 resources.tar.gz（不依赖 git，体积最小）
     if [ "$fetched" -eq 0 ] && [ -n "$BOOTUP_RESOURCES_URL" ]; then
         tmp=$(mktemp -d)
-        if curl -fsSL --max-time 60 "$BOOTUP_RESOURCES_URL" -o "$tmp/resources.tar.gz" 2>/dev/null; then
+        if curl -fsSL --max-time 180 "$BOOTUP_RESOURCES_URL" -o "$tmp/resources.tar.gz" 2>/dev/null; then
             mkdir -p "$BOOTUP_HOME/resources"
             if tar -xzf "$tmp/resources.tar.gz" -C "$BOOTUP_HOME/resources" >/dev/null 2>&1; then
                 fetched=1
@@ -339,7 +339,7 @@ ensure_resources() {
     # 最后回退到仓库 archive tarball
     if [ "$fetched" -eq 0 ]; then
         tmp=$(mktemp -d)
-        if curl -fsSL --max-time 60 "$BOOTUP_ARCHIVE_URL" -o "$tmp/src.tar.gz" 2>/dev/null; then
+        if curl -fsSL --max-time 180 "$BOOTUP_ARCHIVE_URL" -o "$tmp/src.tar.gz" 2>/dev/null; then
             if tar -xzf "$tmp/src.tar.gz" -C "$tmp" >/dev/null 2>&1; then
                 extracted=$(find "$tmp" -mindepth 1 -maxdepth 1 -type d -name 'bootup*' | head -1)
                 if [ -n "$extracted" ] && [ -d "$extracted/resources" ]; then
