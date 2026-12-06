@@ -21,8 +21,12 @@
 set -euo pipefail
 
 BOOTUP_VERSION="0.1.0"
-BOOTUP_REPO="https://gitee.com/tao2333/bootup"
-BOOTUP_ISSUES="https://gitee.com/tao2333/bootup/issues"
+# 发行版内置默认源；管道执行时用它，可用 BOOTUP_REPO 覆盖（不依赖 git）
+BOOTUP_REPO_DEFAULT="https://gitee.com/tao2333/bootup"
+BOOTUP_REPO="${BOOTUP_REPO:-}"
+BOOTUP_ISSUES=""
+BOOTUP_ARCHIVE_URL=""
+BOOTUP_RESOURCES_URL=""
 
 # 默认工具清单，格式: spec|验证用二进制名
 TOOLS='
@@ -86,6 +90,18 @@ log()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*" >&2; }
 ok()   { printf '\033[1;32m[ok]\033[0m %s\n' "$*"; }
 fail() { printf '\033[1;31m[x]\033[0m %s\n' "$*"; }
+
+# 源自动识别：BOOTUP_REPO 环境变量 > 发行版内置默认值（不依赖 git）
+resolve_repo() {
+    [ -z "$BOOTUP_REPO" ] && BOOTUP_REPO="$BOOTUP_REPO_DEFAULT"
+    BOOTUP_ISSUES="$BOOTUP_REPO/issues"
+    BOOTUP_RESOURCES_URL="$BOOTUP_REPO/releases/latest/download/resources.tar.gz"
+    case "$BOOTUP_REPO" in
+        *github.com*) BOOTUP_ARCHIVE_URL="$BOOTUP_REPO/archive/refs/heads/main.tar.gz" ;;
+        *)            BOOTUP_ARCHIVE_URL="$BOOTUP_REPO/repository/archive/main.tar.gz" ;;
+    esac
+}
+resolve_repo
 
 usage() {
     cat <<EOF
@@ -299,7 +315,7 @@ ensure_resources() {
 
     log "本地资源缺失，拉取 bootup 到 $BOOTUP_HOME"
     if [ "$DRY_RUN" -eq 1 ]; then
-        printf '[dry-run] git clone --depth 1 %s.git %s\n' "$BOOTUP_REPO" "$BOOTUP_HOME"
+        printf '[dry-run] curl -fsSL %s | tar -xz -C %s/resources\n' "$BOOTUP_RESOURCES_URL" "$BOOTUP_HOME"
         SCRIPT_DIR="$BOOTUP_HOME"
         RESOURCES="$SCRIPT_DIR/resources"
         return 0
@@ -307,18 +323,23 @@ ensure_resources() {
 
     mkdir -p "$BOOTUP_HOME"
     fetched=0
-    if command -v git >/dev/null 2>&1; then
-        if [ -d "$BOOTUP_HOME/.git" ]; then
-            if git -C "$BOOTUP_HOME" pull --ff-only >/dev/null 2>&1; then fetched=1; fi
-        elif [ -z "$(ls -A "$BOOTUP_HOME" 2>/dev/null)" ]; then
-            if git clone --depth 1 "$BOOTUP_REPO.git" "$BOOTUP_HOME" >/dev/null 2>&1; then fetched=1; fi
+
+    # 优先下载 Release 中的 resources.tar.gz（不依赖 git，体积最小）
+    if [ "$fetched" -eq 0 ] && [ -n "$BOOTUP_RESOURCES_URL" ]; then
+        tmp=$(mktemp -d)
+        if curl -fsSL --max-time 60 "$BOOTUP_RESOURCES_URL" -o "$tmp/resources.tar.gz" 2>/dev/null; then
+            mkdir -p "$BOOTUP_HOME/resources"
+            if tar -xzf "$tmp/resources.tar.gz" -C "$BOOTUP_HOME/resources" >/dev/null 2>&1; then
+                fetched=1
+            fi
         fi
+        rm -rf "$tmp"
     fi
 
-    # git 不可用 / clone 失败：回退到 Gitee archive tarball
+    # 最后回退到仓库 archive tarball
     if [ "$fetched" -eq 0 ]; then
         tmp=$(mktemp -d)
-        if curl -fsSL --max-time 60 "$BOOTUP_REPO/repository/archive/main.tar.gz" -o "$tmp/src.tar.gz" 2>/dev/null; then
+        if curl -fsSL --max-time 60 "$BOOTUP_ARCHIVE_URL" -o "$tmp/src.tar.gz" 2>/dev/null; then
             if tar -xzf "$tmp/src.tar.gz" -C "$tmp" >/dev/null 2>&1; then
                 extracted=$(find "$tmp" -mindepth 1 -maxdepth 1 -type d -name 'bootup*' | head -1)
                 if [ -n "$extracted" ] && [ -d "$extracted/resources" ]; then
@@ -333,7 +354,7 @@ ensure_resources() {
     SCRIPT_DIR="$BOOTUP_HOME"
     RESOURCES="$SCRIPT_DIR/resources"
     if [ ! -f "$RESOURCES/fish/config.fish" ]; then
-        warn "资源拉取失败：$RESOURCES 不完整；请检查网络，或手动 git clone $BOOTUP_REPO $BOOTUP_HOME"
+        warn "资源拉取失败：$RESOURCES 不完整；请检查网络，或手动下载 $BOOTUP_RESOURCES_URL"
         return 1
     fi
     ok "资源就绪: $RESOURCES"
@@ -383,7 +404,7 @@ doctor() {
     }
     log "bootup doctor —— 只读环境自检"
 
-    for cmd in curl git unzip chsh cmp; do
+    for cmd in curl unzip chsh cmp; do
         check "依赖: $cmd" command -v "$cmd"
     done
     if command -v mise >/dev/null 2>&1; then
@@ -502,10 +523,10 @@ else
 fi
 
 # ── 1. 前置依赖（只装引导所需，不用包管理器装工具）──────────────
-log "检查前置依赖 (curl / git / unzip / chsh / cmp)"
+log "检查前置依赖 (curl / unzip / chsh / cmp)"
 need_apt=0
 need_dnf=0
-for cmd in curl git unzip chsh cmp; do
+for cmd in curl unzip chsh cmp; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         case "$OS" in
             linux)
@@ -519,11 +540,11 @@ for cmd in curl git unzip chsh cmp; do
 done
 if [ "$need_apt" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     sudo_run apt-get update -qq
-    sudo_run apt-get install -y -qq curl git unzip ca-certificates passwd diffutils
+    sudo_run apt-get install -y -qq curl unzip ca-certificates passwd diffutils
 fi
 if [ "$need_dnf" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     # Fedora: chsh 在 util-linux，cmp 在 diffutils
-    sudo_run dnf install -y -q curl git unzip ca-certificates util-linux diffutils
+    sudo_run dnf install -y -q curl unzip ca-certificates util-linux diffutils
 fi
 
 # ── 2. 安装 mise ────────────────────────────────────────────────
@@ -671,6 +692,33 @@ fi
 
 # ── 7. LazyVim ─────────────────────────────────────────────────
 NVIM_DIR="$HOME/.config/nvim"
+
+# 用 tarball 安装 starter（archive 本身不含 .git，无需 git）
+install_lazyvim_starter() {
+    url="https://github.com/LazyVim/starter/archive/refs/heads/main.tar.gz"
+    tmp=$(mktemp -d)
+    if ! curl -fsSL --max-time 60 "$url" -o "$tmp/starter.tar.gz" 2>/dev/null; then
+        rm -rf "$tmp"
+        warn "LazyVim starter 下载失败，跳过"
+        return 1
+    fi
+    if ! tar -xzf "$tmp/starter.tar.gz" -C "$tmp" >/dev/null 2>&1; then
+        rm -rf "$tmp"
+        warn "LazyVim starter 解压失败，跳过"
+        return 1
+    fi
+    extracted=$(find "$tmp" -mindepth 1 -maxdepth 1 -type d -name 'starter-*' | head -1)
+    if [ -z "$extracted" ]; then
+        rm -rf "$tmp"
+        warn "LazyVim starter 目录结构异常，跳过"
+        return 1
+    fi
+    mkdir -p "$NVIM_DIR"
+    cp -R "$extracted/." "$NVIM_DIR/"
+    rm -rf "$tmp"
+    ok "LazyVim starter 已安装（tarball，无 .git）"
+}
+
 # starter 的 .git 会被删掉，所以用 init.lua + lua/config/lazy.lua 判断"已安装"
 if [ -f "$NVIM_DIR/init.lua" ] && [ -f "$NVIM_DIR/lua/config/lazy.lua" ]; then
     ok "LazyVim starter 已存在，跳过"
@@ -681,13 +729,11 @@ elif [ -d "$NVIM_DIR" ]; then
     if [ "$DRY_RUN" -eq 0 ]; then
         mv "$NVIM_DIR" "$NVIM_DIR.bak.$(date +%s)"
     fi
-    run git clone https://github.com/LazyVim/starter "$NVIM_DIR"
-    run rm -rf "$NVIM_DIR/.git"
+    if [ "$DRY_RUN" -eq 0 ]; then install_lazyvim_starter; fi
 elif [ "$DRY_RUN" -eq 1 ]; then
-    printf '[dry-run] git clone LazyVim/starter %s; rm -rf %s/.git\n' "$NVIM_DIR" "$NVIM_DIR"
+    printf '[dry-run] 下载 LazyVim starter tarball -> %s\n' "$NVIM_DIR"
 else
-    run git clone https://github.com/LazyVim/starter "$NVIM_DIR"
-    run rm -rf "$NVIM_DIR/.git"
+    install_lazyvim_starter
 fi
 
 check_update

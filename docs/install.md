@@ -12,7 +12,8 @@ curl -fsSL https://gitee.com/tao2333/bootup/raw/main/bootup.sh | bash
 ```
 
 脚本发现身旁没有 `resources/` 时会自动拉取仓库到 `~/.local/share/bootup`（`BOOTUP_HOME` 可覆盖）：
-优先 `git clone --depth 1`，git 不可用则下载 Gitee archive tarball；拉取完成后继续工具安装与配置。
+全程**不依赖 git**：优先下载 Gitee Release 的 `resources.tar.gz`，失败时回退 archive tarball；
+拉取完成后继续工具安装与配置。LazyVim starter 同样走 tarball，不调用 `git clone`。
 若资源已存在则直接复用，不重复下载。`--dry-run` 只打印拉取动作，`--doctor` 完全只读。
 
 ## 1. 总表
@@ -22,7 +23,7 @@ curl -fsSL https://gitee.com/tao2333/bootup/raw/main/bootup.sh | bash
 | 工具 | 推荐方式 | 其他可用方式 | 装完需要额外配置？ |
 |---|---|---|---|
 | nvim | tarball | pkg（版本可能过低） | ✅ 写 PATH；LazyVim 另配 |
-| lazyvim | git clone starter | — | ✅ 一次性动作（备份、删 `.git`） |
+| lazyvim | tarball | git clone starter | ✅ 一次性动作（备份、删 `.git`） |
 | starship | binary / install.sh | pkg | ✅ 写 `conf.d/starship.fish` |
 | fish | pkg / binary（Linux） | macOS 只有 `.app.zip` / `.pkg` | ✅ chsh + conf.d |
 | zoxide | binary / install.sh | pkg | ✅ 写 `conf.d/zoxide.fish` |
@@ -74,11 +75,13 @@ mv ~/.local/share/nvim{,.bak}
 mv ~/.local/state/nvim{,.bak}
 mv ~/.cache/nvim{,.bak}
 
-# clone starter
-git clone https://github.com/LazyVim/starter ~/.config/nvim
+# 安装 starter（bootup.sh 用 tarball；手动也可 clone）
+curl -fsSL https://github.com/LazyVim/starter/archive/refs/heads/main.tar.gz | tar -xz
+mkdir -p ~/.config/nvim
+cp -R starter-main/. ~/.config/nvim/
 
-# 删 .git，方便以后纳入自己的 repo
-rm -rf ~/.config/nvim/.git
+# 若用 git clone，则删 .git 方便以后纳入自己的 repo
+# rm -rf ~/.config/nvim/.git
 
 # 启动
 nvim

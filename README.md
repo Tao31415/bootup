@@ -14,7 +14,8 @@ curl -fsSL https://gitee.com/tao2333/bootup/raw/main/bootup.sh | bash
 
 管道执行时脚本附近没有 `resources/`，会自动**自举**：把仓库克隆到
 `~/.local/share/bootup`（可用 `BOOTUP_HOME` 覆盖），拉取 `resources/` 后再走正常流程。
-git 不可用时回退到下载 Gitee archive tarball。若本机已有 `resources/`，则不会重复拉取。
+自举全程**不依赖 git**：优先下载 Gitee Release 的 `resources.tar.gz`，失败时回退 archive tarball。
+若本机已有 `resources/`，则不会重复拉取。
 
 ```bash
 bash bootup.sh --dry-run                  # 预览全部变更
