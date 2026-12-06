@@ -82,3 +82,7 @@ bash bootup.sh --doctor          # 只读自检（替代已移除的 scripts/pro
 bash -n bootup.sh                # Shell 语法检查
 # go build ./...                 # 待 Go 1.26 环境就绪后启用
 ```
+
+## License
+
+[MIT](LICENSE)
