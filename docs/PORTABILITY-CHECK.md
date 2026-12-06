@@ -6,6 +6,8 @@
 > Fedora 44/45 已完成实测（见 `TOOLCHAIN.md` §1.6），本文不重复。
 >
 > **配套脚本：`scripts/probe.sh`**（只读，不改系统任何状态）
+> 注：该脚本已从 shell-only 分发分支移除；等价的只读自检可用 `bash bootup.sh --doctor`。
+> 本文记录的探测结果仍作为历史实测数据保留。
 
 ---
 
