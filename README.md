@@ -16,9 +16,9 @@ curl -fsSL https://github.com/Tao31415/bootup/raw/main/bootup.sh | bash
 管道执行时脚本身旁没有 `resources/`，会自动自举到 `~/.local/share/bootup`（可用 `BOOTUP_HOME` 覆盖），下载顺序：
 
 1. GitHub Release 里的 `resources.tar.gz`（体积最小）
-2. `git clone --depth 1` 整个仓库
-3. 仓库 archive tarball
+2. 仓库 archive tarball
 
+**全程不依赖 git** —— 不需要假设新机器已安装 git；LazyVim starter 也走 tarball 而非 `git clone`。
 已有资源时直接复用，不会重复下载。
 
 ## 默认 shell
