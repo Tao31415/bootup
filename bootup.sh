@@ -21,8 +21,12 @@
 set -euo pipefail
 
 BOOTUP_VERSION="0.1.0"
-BOOTUP_REPO="https://gitee.com/tao2333/bootup"
-BOOTUP_ISSUES="https://gitee.com/tao2333/bootup/issues"
+# 发行版内置默认源；管道执行时用它，本地 clone 时从 git remote 自动识别
+BOOTUP_REPO_DEFAULT="https://github.com/Tao31415/bootup"
+BOOTUP_REPO="${BOOTUP_REPO:-}"
+BOOTUP_ISSUES=""
+BOOTUP_ARCHIVE_URL=""
+BOOTUP_RESOURCES_URL=""
 
 # 默认工具清单，格式: spec|验证用二进制名
 TOOLS='
@@ -86,6 +90,29 @@ log()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*" >&2; }
 ok()   { printf '\033[1;32m[ok]\033[0m %s\n' "$*"; }
 fail() { printf '\033[1;31m[x]\033[0m %s\n' "$*"; }
+
+# 源自动识别：BOOTUP_REPO 环境变量 > 本地 git remote > 发行版默认值
+resolve_repo() {
+    if [ -z "$BOOTUP_REPO" ] && command -v git >/dev/null 2>&1 && [ -d "$SCRIPT_DIR/.git" ]; then
+        local_remote=$(git -C "$SCRIPT_DIR" remote get-url origin 2>/dev/null || true)
+        case "$local_remote" in
+            *github.com*) BOOTUP_REPO="https://github.com/Tao31415/bootup" ;;
+            *gitee.com*)  BOOTUP_REPO="https://gitee.com/tao2333/bootup" ;;
+        esac
+    fi
+    [ -z "$BOOTUP_REPO" ] && BOOTUP_REPO="$BOOTUP_REPO_DEFAULT"
+    BOOTUP_ISSUES="$BOOTUP_REPO/issues"
+    case "$BOOTUP_REPO" in
+        *github.com*)
+            BOOTUP_ARCHIVE_URL="$BOOTUP_REPO/archive/refs/heads/main.tar.gz"
+            BOOTUP_RESOURCES_URL="$BOOTUP_REPO/releases/latest/download/resources.tar.gz"
+            ;;
+        *)
+            BOOTUP_ARCHIVE_URL="$BOOTUP_REPO/repository/archive/main.tar.gz"
+            ;;
+    esac
+}
+resolve_repo
 
 usage() {
     cat <<EOF
@@ -315,10 +342,22 @@ ensure_resources() {
         fi
     fi
 
-    # git 不可用 / clone 失败：回退到 Gitee archive tarball
+    # git 不可用 / clone 失败：优先下载 Release 中的 resources.tar.gz（体积小）
+    if [ "$fetched" -eq 0 ] && [ -n "$BOOTUP_RESOURCES_URL" ]; then
+        tmp=$(mktemp -d)
+        if curl -fsSL --max-time 60 "$BOOTUP_RESOURCES_URL" -o "$tmp/resources.tar.gz" 2>/dev/null; then
+            mkdir -p "$BOOTUP_HOME/resources"
+            if tar -xzf "$tmp/resources.tar.gz" -C "$BOOTUP_HOME/resources" >/dev/null 2>&1; then
+                fetched=1
+            fi
+        fi
+        rm -rf "$tmp"
+    fi
+
+    # 最后回退到仓库 archive tarball
     if [ "$fetched" -eq 0 ]; then
         tmp=$(mktemp -d)
-        if curl -fsSL --max-time 60 "$BOOTUP_REPO/repository/archive/main.tar.gz" -o "$tmp/src.tar.gz" 2>/dev/null; then
+        if curl -fsSL --max-time 60 "$BOOTUP_ARCHIVE_URL" -o "$tmp/src.tar.gz" 2>/dev/null; then
             if tar -xzf "$tmp/src.tar.gz" -C "$tmp" >/dev/null 2>&1; then
                 extracted=$(find "$tmp" -mindepth 1 -maxdepth 1 -type d -name 'bootup*' | head -1)
                 if [ -n "$extracted" ] && [ -d "$extracted/resources" ]; then

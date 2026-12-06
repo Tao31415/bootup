@@ -1,0 +1,50 @@
+name: Package shell bundle
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify shell files
+        run: |
+          bash -n bootup.sh
+          test -f resources/fish/config.fish
+          test -f resources/fish/conf.d/00-mise.fish
+          test -f resources/starship.toml
+          test -f resources/FiraCode.zip
+
+      - name: Package
+        run: |
+          # resources.tar.gz: entries are ./... so it can extract straight into $BOOTUP_HOME/resources
+          tar -czf resources.tar.gz -C resources .
+          # bootup-shell.tar.gz: script + resources together
+          tar -czf bootup-shell.tar.gz bootup.sh resources
+          sha256sum resources.tar.gz bootup-shell.tar.gz > checksums.txt
+          ls -lh resources.tar.gz bootup-shell.tar.gz checksums.txt
+
+      - name: Publish rolling release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: shell-latest
+          name: bootup shell (latest)
+          body: |
+            Rolling bundle built from `main`.
+
+            - `resources.tar.gz` — config files + Nerd Font (used by bootup.sh self-bootstrap)
+            - `bootup-shell.tar.gz` — bootup.sh + resources together
+            - `checksums.txt` — sha256 sums
+          files: |
+            resources.tar.gz
+            bootup-shell.tar.gz
+            checksums.txt
+          prerelease: false

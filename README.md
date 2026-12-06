@@ -1,83 +1,79 @@
 # bootup
 
-> 状态：**Go 部分仍为骨架 / 占位代码**；**简化版 `bootup.sh` 已可用**（2026-12-06）。
-> 目标：把 `docs/TOOLCHAIN.md` 里的跨平台开发环境方案产品化 —— **Shell 编排（可审计） + Go 交互（Bubble Tea） + TOML 数据**。
-> 仓库：`git@gitee.com:tao2333/bootup.git`（Gitee 为主，后续可加 GitHub 镜像）。
+一条命令把新的 Linux 设备带到可用的开发环境。**纯 Shell，无 Go 依赖。**
 
-## 快速开始（简化版 bootup.sh）
+- 包管理全部交给 [mise](https://mise.jdx.dev)
+- 脚本负责：Nerd Font、shell 初始化配置、默认 shell、LazyVim starter
 
-Linux 新设备一条命令（**必须用 `bash`，不要用 `sh`** —— 脚本用了 `pipefail`，dash 不支持）：
+## 快速开始
 
 ```bash
-curl -fsSL https://gitee.com/tao2333/bootup/raw/main/bootup.sh | bash
+curl -fsSL https://github.com/Tao31415/bootup/raw/main/bootup.sh | bash
 ```
 
-管道执行时脚本附近没有 `resources/`，会自动**自举**：把仓库克隆到
-`~/.local/share/bootup`（可用 `BOOTUP_HOME` 覆盖），拉取 `resources/` 后再走正常流程。
-git 不可用时回退到下载 Gitee archive tarball。若本机已有 `resources/`，则不会重复拉取。
+> 必须用 `bash`（`curl ... | sh` 在 Linux 上会因 dash 不支持 `pipefail` 而失败）。
+
+管道执行时脚本身旁没有 `resources/`，会自动自举到 `~/.local/share/bootup`（可用 `BOOTUP_HOME` 覆盖），下载顺序：
+
+1. GitHub Release 里的 `resources.tar.gz`（体积最小）
+2. `git clone --depth 1` 整个仓库
+3. 仓库 archive tarball
+
+已有资源时直接复用，不会重复下载。
+
+## 默认 shell
+
+运行时会询问选择（非交互环境默认 fish）：
+
+```
+1) fish   （由 mise 提供，始终可选）
+2) zsh    （仅系统已安装时显示）
+3) bash   （仅系统已安装时显示）
+```
+
+本工具**不安装 zsh / bash**。不同选择会写不同配置：
+
+| 选择 | 写入内容 |
+|---|---|
+| fish | `~/.config/fish/config.fish` + `conf.d/{00-mise,starship,zoxide}.fish` |
+| zsh | `~/.config/bootup/init.zsh`，并在 `~/.zshrc` 追加 `source` 行 |
+| bash | `~/.config/bootup/init.bash`，并在 `~/.bashrc` 追加 `source` 行 |
+
+fish 还会创建 `/usr/local/bin/fish` 软链并执行 `chsh`。
+
+## 常用参数
 
 ```bash
 bash bootup.sh --dry-run                  # 预览全部变更
 bash bootup.sh --doctor                   # 只读自检
-bash bootup.sh --shell fish|zsh|bash      # 非交互指定默认 shell
-bash bootup.sh --completion fish          # 生成补全脚本
+bash bootup.sh --shell fish|zsh|bash      # 跳过交互
+bash bootup.sh --config-only              # 跳过工具安装
+bash bootup.sh --skip-font                # 不装字体
+bash bootup.sh --skip-shell               # 不改 shell 配置
+bash bootup.sh --completion fish|zsh|bash # 生成补全脚本
 bash bootup.sh --version                  # 版本与项目信息
+bash bootup.sh --help                     # 完整帮助
 ```
 
-职责划分：**包管理全部交给 mise**，脚本只负责 Nerd Font、shell 初始化配置、默认 shell 与 LazyVim。
-详见 [`docs/install.md`](docs/install.md)。
+环境变量：`BOOTUP_SHELL`（指定 shell）、`BOOTUP_HOME`（自举目录）、`BOOTUP_REPO`（覆盖自举源）。
 
-## 设计文档
+## 默认安装的工具
 
-- [`docs/TOOLCHAIN.md`](docs/TOOLCHAIN.md) —— 完整调研与设计（版本闸门、换源、代理、工具清单、CLI 架构）
-- [`docs/PORTABILITY-CHECK.md`](docs/PORTABILITY-CHECK.md) —— macOS / Ubuntu / Fedora 实测清单
-- 架构要点见 `docs/TOOLCHAIN.md` §5.5；数据模型见 §5.5.3
+neovim · starship · gh · btop · zoxide · tree-sitter · lazygit · ripgrep · fd · fastfetch · fish · opencode
 
-## 目录结构
+## Release 打包
 
-```
-bootup/
-├── bootup.sh                    # 简化版引导脚本（自举 + mise 安装 + 配置）
-├── resources/                   # 默认配置文件 + FiraCode Nerd Font
-│   ├── fish/conf.d/             # mise / starship / zoxide 片段
-│   └── starship.toml
-├── go.mod                       # module gitee.com/tao2333/bootup
-├── cmd/bootup/main.go           # CLI 入口（当前为 stdlib 占位，待换 Cobra）
-├── internal/
-│   ├── detect/                  # OS / 发行版 / VERSION_ID / codename / arch / WSL / 桌面会话
-│   ├── gate/                    # 版本闸门：运行时查候选版本 + 比对 min_version
-│   ├── manifest/                # 已安装状态 manifest.json
-│   ├── mirror/{apt,dnf,brew}    # 三套换源逻辑（deb822 / dnf5 override / brew env）
-│   ├── installer/{pkg,tarball,script,git}
-│   ├── exporter/{mise,brewfile,shell}  # 只读导出器
-│   ├── secret/                  # 凭证交互输入（不回显 / 600 / 日志脱敏）
-│   └── tui/                     # Bubble Tea 交互层
-├── shell/                       # Bash 编排层（set -euo pipefail，需过 shellcheck）
-│   └── fish/conf.d/             # starship / mise / proxy / mirror 片段
-├── tools.toml                   # 工具清单（唯一真相源，§5.5.3）
-├── scripts/probe.sh             # 跨平台只读环境探测脚本
-└── docs/                        # 设计文档
-```
+GitHub Actions 在每次 push 到 `main` 后维护一个滚动 release，提供两个 asset：
 
-## 占位约定
-
-- Go 包：导出类型/函数保留，函数体返回 `not implemented` 错误。
-- Shell 脚本：`set -euo pipefail` + TODO 注释 + stderr 提示 + `exit 1`。
-- 不写死任何 API Key / 凭证（见 `docs/TOOLCHAIN.md` §4.9）。
-
-## 后续实现顺序（建议）
-
-1. `internal/detect` + `shell/detect.sh`：平台探测（三平台已实测，见 §1.6–1.8）
-2. `internal/gate` + `tools.toml`：版本闸门（tarball / install.sh / apt / dnf / brew 五条分支已验证）
-3. `internal/mirror`：换源（注意 Fedora 45 repo 路径变更、Ubuntu 多文件混杂源）
-4. `internal/installer` + `shell/install.sh`
-5. `internal/proxy` → `shell/fish/conf.d/proxy.fish`
-6. `internal/exporter` / `internal/secret` / `internal/tui`
-
-## 校验
+- `resources.tar.gz` — 仅配置文件 + Nerd Font，供自举下载
+- `bootup-shell.tar.gz` — 脚本 + 资源一起打包
 
 ```bash
-bash scripts/probe.sh            # 在 macOS / Ubuntu / Fedora 上采集环境事实
-bash -n shell/*.sh               # Shell 语法检查
-# go build ./...                 # 待 Go 1.26 环境就绪后启用
+curl -fsSL https://github.com/Tao31415/bootup/releases/latest/download/resources.tar.gz
+curl -fsSL https://github.com/Tao31415/bootup/releases/latest/download/bootup-shell.tar.gz
 ```
+
+## 文档
+
+- [`docs/install.md`](docs/install.md) — 各工具安装方式与配置步骤
+- [`docs/TOOLCHAIN.md`](docs/TOOLCHAIN.md) — 设计背景与实测记录
