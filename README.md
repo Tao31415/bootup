@@ -2,6 +2,8 @@
 
 一条命令把新的 Linux 设备带到可用的开发环境。**纯 Shell，无 Go 依赖。**
 
+> 仓库默认分支为 `shell-only`（Gitee / GitHub 一致）；`main` 保留为后续 Go CLI 的备份分支。
+
 - 包管理全部交给 [mise](https://mise.jdx.dev)
 - 脚本负责：Nerd Font、shell 初始化配置、默认 shell、LazyVim starter
 

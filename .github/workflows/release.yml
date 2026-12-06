@@ -2,7 +2,7 @@ name: Package shell bundle
 
 on:
   push:
-    branches: [main]
+    branches: [shell-only]
   workflow_dispatch:
 
 permissions:
