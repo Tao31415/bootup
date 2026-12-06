@@ -77,3 +77,7 @@ curl -fsSL https://github.com/Tao31415/bootup/releases/latest/download/bootup-sh
 
 - [`docs/install.md`](docs/install.md) — 各工具安装方式与配置步骤
 - [`docs/TOOLCHAIN.md`](docs/TOOLCHAIN.md) — 设计背景与实测记录
+
+## License
+
+[MIT](LICENSE)
