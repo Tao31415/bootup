@@ -251,7 +251,7 @@ btop     → 1.4.7
 
 ### 1.7 实测记录（macOS ARM，2026-12-05）
 
-在真实 macOS 机器（macOS 27.0.1 / build 26A434，Darwin 27.0.0，arm64，Homebrew 7.0.19，`/opt/homebrew`）上运行 `scripts/probe.sh` 的结果：
+在真实 macOS 机器（macOS 27.0.1 / build 26A434，Darwin 27.0.0，arm64，Homebrew 7.0.19，`/opt/homebrew`）上采集的结果（原探测脚本已移除，数据保留）：
 
 ```bash
 $ uname -srm
@@ -318,7 +318,7 @@ GNU bash, version 3.2.57(1)-release (arm64-apple-darwin26)
 
 ### 1.8 实测记录（Ubuntu 24.04 WSL2，2026-12-05）
 
-在真实 Ubuntu 24.04.4 LTS WSL2（kernel `6.18.33.2-microsoft-standard-WSL2`，x86_64，glibc 2.39，bash 5.2.21）上运行 `scripts/probe.sh`：
+在真实 Ubuntu 24.04.4 LTS WSL2（kernel `6.18.33.2-microsoft-standard-WSL2`，x86_64，glibc 2.39，bash 5.2.21）上采集的数据（原探测脚本已移除，数据保留）：
 
 **版本闸门（§1.5）—— 两条核心预测全部命中：**
 

@@ -5,22 +5,22 @@
 >       用来验证 `TOOLCHAIN.md` §1.5 版本闸门、§3.4 换源、§3.6 代理迁移的运行时分支。
 > Fedora 44/45 已完成实测（见 `TOOLCHAIN.md` §1.6），本文不重复。
 >
-> **配套脚本：`scripts/probe.sh`**（只读，不改系统任何状态）
+> 原配套脚本 `scripts/probe.sh` 已移除；其只读自检职责由 `bootup.sh --doctor` 接管。
+> 本文的探测数据保留为历史实测记录。
 
 ---
 
 ## 0. 30 秒快速开始
 
-把 `scripts/probe.sh` 拷到目标机器，然后：
+在目标机器上执行只读自检：
 
 ```bash
-bash probe.sh              # 纯文本，直接复制粘贴回对话
-bash probe.sh --json       # 末尾附一行 JSON 摘要，便于机器比对
+bash bootup.sh --doctor
 ```
 
-> - 脚本兼容 **bash 3.2**（macOS 自带），不用关联数组 / `${v^^}` / `mapfile`。
-> - 任何单项探测失败都不会中断脚本；`NOT_FOUND` / `NO` 本身就是有用数据。
-> - 网络镜像探测最多耗时约 20 秒（8 个 URL × 8s 超时）。
+> - `--doctor` 不安装、不修改任何东西，输出 `N passed, M failed`，有失败项时退出码为 1。
+> - 它会检查依赖、mise、工具清单、shell 配置、字体与登录 shell。
+> - 需要更细的原始环境数据时，可用 `uname -a` / `/etc/os-release` / `apt-cache policy` 等命令手工采集。
 
 ---
 
@@ -142,13 +142,13 @@ WSL2 注意 `/run` 是 tmpfs，重启清空 —— systemd + sshd 需通过 `/et
 
 > **验证阶段收尾（2026-12-05）**：高风险分支 T1（macOS）/ T4（Ubuntu 24.04 WSL2）/ Fedora 45 均已实测，
 > 版本闸门的核心分支（tarball / install.sh / COPR / apt）全部被真实数据验证。
-> 剩余场景按用户决定暂不测试；如后续需要，直接跑 `scripts/probe.sh` 即可按本文流程回填。
+> 剩余场景按用户决定暂不测试；如后续需要，先跑 `bash bootup.sh --doctor`，再按本文的对照表手工回填。
 
 ---
 
 ## 3. 怎么回传
 
-1. 在目标机器上运行 `bash probe.sh`（或 `bash probe.sh --json`）。
+1. 在目标机器上运行 `bash bootup.sh --doctor`（只读自检）。
 2. 把**完整输出**原样粘贴回对话（不要删 `NO` / `NOT_FOUND` 行，这些是关键数据）。
 3. 如果某项失败，额外贴一下报错（`2>&1` 重跑）。
 
@@ -171,4 +171,4 @@ WSL2 注意 `/run` 是 tmpfs，重启清空 —— systemd + sshd 需通过 `/et
 - [ ] ⏸️ Ubuntu 24.04 **桌面**：GUI/systemd 常驻状态 —— **暂不测（同上）**
 - [ ] ⏸️ Fedora 44：确认版本探测命令与 45 一致 —— **暂不测（同上，可选）**
 
-> 验证阶段已于 2026-12-05 收尾。以上三项保留为可选项，后续如需覆盖，运行 `bash scripts/probe.sh` 并按 §3 回传即可。
+> 验证阶段已于 2026-12-05 收尾。以上三项保留为可选项，后续如需覆盖，运行 `bash bootup.sh --doctor` 并按 §3 回传即可。

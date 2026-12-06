@@ -56,7 +56,6 @@ bootup/
 ├── shell/                       # Bash 编排层（set -euo pipefail，需过 shellcheck）
 │   └── fish/conf.d/             # starship / mise / proxy / mirror 片段
 ├── tools.toml                   # 工具清单（唯一真相源，§5.5.3）
-├── scripts/probe.sh             # 跨平台只读环境探测脚本
 └── docs/                        # 设计文档
 ```
 
@@ -78,7 +77,7 @@ bootup/
 ## 校验
 
 ```bash
-bash scripts/probe.sh            # 在 macOS / Ubuntu / Fedora 上采集环境事实
-bash -n shell/*.sh               # Shell 语法检查
+bash bootup.sh --doctor          # 只读自检（替代已移除的 scripts/probe.sh）
+bash -n bootup.sh                # Shell 语法检查
 # go build ./...                 # 待 Go 1.26 环境就绪后启用
 ```
