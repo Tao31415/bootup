@@ -9,15 +9,24 @@
 
 ## 快速开始
 
+GitHub（默认源）：
+
 ```bash
-curl -fsSL https://github.com/Tao31415/bootup/raw/main/bootup.sh | bash
+curl -fsSL https://github.com/Tao31415/bootup/raw/shell-only/bootup.sh | bash
+```
+
+Gitee（国内加速，显式指定资源源）：
+
+```bash
+curl -fsSL https://gitee.com/tao2333/bootup/raw/shell-only/bootup.sh | BOOTUP_REPO=https://gitee.com/tao2333/bootup bash
 ```
 
 > 必须用 `bash`（`curl ... | sh` 在 Linux 上会因 dash 不支持 `pipefail` 而失败）。
+> Gitee 版脚本是从 GitHub 镜像过来的，默认资源源仍是 GitHub；要国内下载需加 `BOOTUP_REPO`。
 
 管道执行时脚本身旁没有 `resources/`，会自动自举到 `~/.local/share/bootup`（可用 `BOOTUP_HOME` 覆盖），下载顺序：
 
-1. GitHub Release 里的 `resources.tar.gz`（体积最小）
+1. 对应源 Release 里的 `resources.tar.gz`（体积最小）
 2. 仓库 archive tarball
 
 **全程不依赖 git** —— 不需要假设新机器已安装 git；LazyVim starter 也走 tarball 而非 `git clone`。
@@ -65,14 +74,16 @@ neovim · starship · gh · btop · zoxide · tree-sitter · lazygit · ripgrep 
 
 ## Release 打包
 
-GitHub Actions 在每次 push 到 `main` 后维护一个滚动 release，提供两个 asset：
+两个平台都在 push 到 `shell-only` 后维护滚动 release，提供：
 
 - `resources.tar.gz` — 仅配置文件 + Nerd Font，供自举下载
 - `bootup-shell.tar.gz` — 脚本 + 资源一起打包
 
 ```bash
+# GitHub
 curl -fsSL https://github.com/Tao31415/bootup/releases/latest/download/resources.tar.gz
-curl -fsSL https://github.com/Tao31415/bootup/releases/latest/download/bootup-shell.tar.gz
+# Gitee（tag 形式，Gitee 不支持 latest/download 短链）
+curl -fsSL https://gitee.com/tao2333/bootup/releases/download/shell-latest/resources.tar.gz
 ```
 
 ## 文档
