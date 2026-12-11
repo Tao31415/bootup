@@ -2,7 +2,7 @@
 # bootup.sh —— 简化版引导脚本（纯 Shell）
 #
 # 职责划分：
-#   包的获取与版本管理 —— 全部交给 mise（Linux 不再用 apt/dnf 装工具）
+#   包的获取与版本管理 —— Linux 用 mise，macOS 用 Homebrew（可用 BOOTUP_PKG 覆盖）
 #   软件配置           —— 本脚本负责（默认 shell、shell 初始化配置、字体、LazyVim）
 #
 # 用法：
@@ -44,6 +44,23 @@ aqua:fish-shell/fish-shell@latest|fish
 github:anomalyco/opencode@latest|opencode
 '
 
+# macOS/Homebrew 工具清单，格式: formula|验证用二进制名
+# opencode 需要官方 tap，brew install 会自动添加
+TOOLS_BREW='
+neovim|nvim
+starship|starship
+gh|gh
+btop|btop
+zoxide|zoxide
+tree-sitter|tree-sitter
+lazygit|lazygit
+ripgrep|rg
+fd|fd
+fastfetch|fastfetch
+fish|fish
+anomalyco/tap/opencode-v2|opencode
+'
+
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 RESOURCES="$SCRIPT_DIR/resources"
 STATE_DIR="$HOME/.local/state/bootup"
@@ -52,6 +69,10 @@ DRY_RUN=0
 CONFIG_ONLY=0
 SKIP_FONT=0
 SKIP_SHELL=0
+INSTALL_BREW=0
+TOOLS_SKIP=0
+PKG_OPT=""
+BREW_BIN=""
 SHELL_OPT=""
 MODE="run"        # run | doctor
 COMPLETION_SHELL=""
@@ -63,6 +84,12 @@ while [ "$#" -gt 0 ]; do
         --config-only) CONFIG_ONLY=1 ;;
         --skip-font)   SKIP_FONT=1 ;;
         --skip-shell)  SKIP_SHELL=1 ;;
+        --install-brew) INSTALL_BREW=1 ;;
+        --package-manager)
+            shift
+            PKG_OPT="${1:-}"
+            ;;
+        --package-manager=*) PKG_OPT="${1#--package-manager=}" ;;
         --shell)
             shift
             SHELL_OPT="${1:-}"
@@ -115,7 +142,7 @@ usage() {
     cat <<EOF
 bootup.sh —— 简化版引导脚本（纯 Shell）
 
-职责：包管理交给 mise；脚本负责 shell 配置、Nerd Font、默认 shell、LazyVim
+职责：包管理 Linux 用 mise / macOS 用 Homebrew；脚本负责 shell 配置、Nerd Font、默认 shell、LazyVim
 
 用法:
   bash bootup.sh                             # 全流程（交互式选择默认 shell）
@@ -124,6 +151,8 @@ bootup.sh —— 简化版引导脚本（纯 Shell）
   bash bootup.sh --config-only               # 跳过工具安装，只做配置
   bash bootup.sh --skip-font                 # 不安装 Nerd Font
   bash bootup.sh --skip-shell                # 不改默认 shell，也不写 shell 配置
+  bash bootup.sh --install-brew              # macOS: 未安装 brew 时执行官方安装脚本
+  bash bootup.sh --package-manager brew|mise # 覆盖自动选择的包管理器
   bash bootup.sh --doctor                    # 只读自检，报告环境状态
   bash bootup.sh --completion fish|zsh|bash  # 输出 shell 补全脚本
   bash bootup.sh --version | --about         # 版本与项目信息
@@ -132,6 +161,7 @@ bootup.sh —— 简化版引导脚本（纯 Shell）
 环境变量:
   BOOTUP_SHELL  指定默认 shell（优先级低于 --shell）
   BOOTUP_HOME   自举时仓库落地目录（默认 ~/.local/share/bootup）
+  BOOTUP_PKG    覆盖包管理器（brew|mise，优先级低于 --package-manager）
 
 Repo:    $BOOTUP_REPO
 Issues:  $BOOTUP_ISSUES
@@ -155,6 +185,8 @@ complete -c bootup -l dry-run -d '预览全部变更'
 complete -c bootup -l config-only -d '跳过工具安装'
 complete -c bootup -l skip-font -d '不安装 Nerd Font'
 complete -c bootup -l skip-shell -d '不改默认 shell'
+complete -c bootup -l install-brew -d 'macOS: 未安装 brew 时执行官方安装脚本'
+complete -c bootup -l package-manager -r -a 'brew mise' -d '覆盖包管理器'
 complete -c bootup -l doctor -d '只读自检'
 complete -c bootup -l version -d '显示版本'
 complete -c bootup -l completion -r -a 'fish zsh bash' -d '生成补全脚本'
@@ -169,6 +201,8 @@ _arguments \
   '--config-only[跳过工具安装]' \
   '--skip-font[不安装 Nerd Font]' \
   '--skip-shell[不改默认 shell]' \
+  '--install-brew[macOS: 未安装 brew 时执行官方安装脚本]' \
+  '--package-manager=[覆盖包管理器]:pkg:(brew mise)' \
   '--doctor[只读自检]' \
   '--version[显示版本]' \
   '--completion=[生成补全脚本]:shell:(fish zsh bash)' \
@@ -179,7 +213,7 @@ EOF
             cat <<'EOF'
 _bootup_completion() {
   local cur="${COMP_WORDS[COMP_CWORD]}"
-  COMPREPLY=( $(compgen -W '--dry-run --config-only --skip-font --skip-shell --doctor --version --help --completion --shell' -- "$cur") )
+  COMPREPLY=( $(compgen -W '--dry-run --config-only --skip-font --skip-shell --install-brew --package-manager --doctor --version --help --completion --shell' -- "$cur") )
 }
 complete -F _bootup_completion bootup
 EOF
@@ -219,9 +253,10 @@ banner() {
     \|_______|\|_______|\|_______|    \|__|  \|_______|\|__|
 BANNER
     printf '\033[0m\n'
-    cat <<'FEATURES'
+    if [ "$(uname -s)" = "Darwin" ]; then PKG_LABEL=Homebrew; else PKG_LABEL=mise; fi
+    cat <<FEATURES
     bootup.sh 将完成：
-      · 通过 mise 安装常用开发工具（nvim / starship / zoxide / lazygit / fastfetch ...）
+      · 通过 $PKG_LABEL 安装常用开发工具（nvim / starship / zoxide / lazygit / fastfetch ...）
       · 安装 FiraCode Nerd Font
       · 写入所选 shell 的初始化配置
       · 切换默认 shell
@@ -406,6 +441,11 @@ check_update() {
 doctor() {
     passed=0 failed=0
     export PATH="$HOME/.local/bin:$PATH"
+    case "$(uname -s)" in
+        Darwin) DOC_OS=macos; DOC_PKG="${BOOTUP_PKG:-brew}" ;;
+        *)      DOC_OS=linux; DOC_PKG="${BOOTUP_PKG:-mise}" ;;
+    esac
+    [ "$DOC_PKG" = "brew" ] || [ "$DOC_PKG" = "mise" ] || DOC_PKG=brew
     check() {
         label=$1; shift
         if "$@" >/dev/null 2>&1; then
@@ -419,7 +459,22 @@ doctor() {
     for cmd in curl unzip chsh cmp; do
         check "依赖: $cmd" command -v "$cmd"
     done
-    if command -v mise >/dev/null 2>&1; then
+    if [ "$DOC_PKG" = "brew" ]; then
+        if command -v brew >/dev/null 2>&1; then
+            ok "brew: $(brew --version 2>/dev/null | head -1)"
+            passed=$((passed + 1))
+            printf '%s\n' "$TOOLS_BREW" | while IFS='|' read -r formula bin; do
+                [ -z "$formula" ] && continue
+                if command -v "$bin" >/dev/null 2>&1; then
+                    ok "工具: $bin"
+                else
+                    fail "工具: $bin"
+                fi
+            done
+        else
+            fail "brew 未安装"; failed=$((failed + 1))
+        fi
+    elif command -v mise >/dev/null 2>&1; then
         ok "mise: $(mise --version 2>/dev/null | head -1)"
         passed=$((passed + 1))
         printf '%s\n' "$TOOLS" | while IFS='|' read -r spec bin; do
@@ -438,11 +493,21 @@ doctor() {
     check "starship.toml" test -f "$HOME/.config/starship.toml"
     check "fish config.fish" test -f "$HOME/.config/fish/config.fish"
     check "fish conf.d/00-mise.fish" test -f "$HOME/.config/fish/conf.d/00-mise.fish"
+    if [ "$DOC_OS" = "macos" ]; then
+        check "fish conf.d/00-brew.fish" test -f "$HOME/.config/fish/conf.d/00-brew.fish"
+        FONT_CHECK_DIR="$HOME/Library/Fonts"
+    else
+        FONT_CHECK_DIR="$HOME/.local/share/fonts"
+    fi
     check "LazyVim starter" test -f "$HOME/.config/nvim/init.lua"
-    check "Nerd Font 已安装" test "$(find "$HOME/.local/share/fonts" -name '*.ttf' 2>/dev/null | wc -l | tr -d ' ')" != "0"
+    check "Nerd Font 已安装" test "$(find "$FONT_CHECK_DIR" -name '*.ttf' 2>/dev/null | wc -l | tr -d ' ')" != "0"
     check "sort -V 可用" sh -c "printf '0.9.5\n0.11.2\n' | sort -V >/dev/null 2>&1"
 
-    login_shell=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7 || true)
+    if command -v getent >/dev/null 2>&1; then
+        login_shell=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7 || true)
+    else
+        login_shell=$(dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null | awk '{print $2}' || true)
+    fi
     if [ -n "$login_shell" ]; then
         ok "登录 shell: $login_shell"
         passed=$((passed + 1))
@@ -487,8 +552,21 @@ case "$UNAME_S" in
     Linux)  OS=linux ;;
     *)      OS=unknown ;;
 esac
+# 包管理器选择：macOS 默认 brew，其余默认 mise；环境变量 / 命令行可覆盖
+case "$OS" in
+    macos) PKG_DEFAULT=brew ;;
+    *)     PKG_DEFAULT=mise ;;
+esac
+PKG="${PKG_OPT:-${BOOTUP_PKG:-$PKG_DEFAULT}}"
+case "$PKG" in
+    brew|mise) ;;
+    *) warn "未知包管理器: $PKG，回退到 $PKG_DEFAULT"; PKG="$PKG_DEFAULT" ;;
+esac
+if [ "$OS" = "macos" ]; then
+    export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+fi
 log "平台: $OS / $ARCH / shell=${SHELL:-unknown}"
-log "环境: bash=$BASH_VERSION mise=$(command -v mise >/dev/null 2>&1 && echo yes || echo no) proxy=$( [ -n "${http_proxy:-}${https_proxy:-}" ] && echo yes || echo no)"
+log "环境: bash=$BASH_VERSION pkg=$PKG proxy=$( [ -n "${http_proxy:-}${https_proxy:-}" ] && echo yes || echo no)"
 
 # 系统中已有的 zsh / bash（fish 始终可选，由 mise 提供）
 ZSH_BIN=$(command -v zsh 2>/dev/null || true)
@@ -507,7 +585,7 @@ select_shell() {
         return 0
     fi
     log "选择默认 shell（zsh / bash 仅列出系统中已安装的，本脚本不负责安装它们）" >&2
-    printf '  1) fish   （由 mise 提供，始终可选）\n' >&2
+    printf '  1) fish   （由 %s 提供，安装后可选）\n' "$PKG" >&2
     [ -n "$ZSH_BIN" ]  && printf '  2) zsh    （%s）\n' "$ZSH_BIN" >&2
     [ -n "$BASH_BIN" ] && printf '  3) bash   （%s）\n' "$BASH_BIN" >&2
     printf '请输入选项 [1]: ' >&2
@@ -546,6 +624,7 @@ for cmd in curl unzip chsh cmp; do
                 elif command -v dnf >/dev/null 2>&1; then need_dnf=1
                 else warn "无法确定包管理器，请手动安装: $cmd"; fi
                 ;;
+            macos) warn "缺少 $cmd，请用 brew install 安装" ;;
             *) warn "请手动安装: $cmd" ;;
         esac
     fi
@@ -559,21 +638,68 @@ if [ "$need_dnf" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     sudo_run dnf install -y -q curl unzip ca-certificates util-linux diffutils
 fi
 
-# ── 2. 安装 mise ────────────────────────────────────────────────
-if ! command -v mise >/dev/null 2>&1; then
-    log "安装 mise"
-    if [ "$DRY_RUN" -eq 1 ]; then
-        echo '[dry-run] curl -fsSL https://mise.run | sh'
-    else
-        curl -fsSL https://mise.run | sh
+# ── 2. 准备包管理器 ────────────────────────────────────────────
+ensure_brew() {
+    BREW_BIN=$(command -v brew 2>/dev/null || true)
+    if [ -z "$BREW_BIN" ]; then
+        for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+            if [ -x "$candidate" ]; then BREW_BIN=$candidate; break; fi
+        done
     fi
-fi
-export PATH="$HOME/.local/bin:$PATH"
-if command -v mise >/dev/null 2>&1; then
-    ok "mise: $(mise --version 2>/dev/null | head -1)"
+    if [ -n "$BREW_BIN" ]; then
+        BREW_DIR=$(dirname "$BREW_BIN")
+        case ":$PATH:" in
+            *":$BREW_DIR:"*) ;;
+            *) export PATH="$BREW_DIR:$PATH" ;;
+        esac
+        ok "brew: $("$BREW_BIN" --version 2>/dev/null | head -1) ($BREW_BIN)"
+        return 0
+    fi
+    if [ "$DRY_RUN" -eq 1 ]; then
+        printf '[dry-run] NONINTERACTIVE=1 /bin/bash <(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)\n'
+        TOOLS_SKIP=1
+        return 0
+    fi
+    if [ "$INSTALL_BREW" -eq 1 ]; then
+        log "安装 Homebrew"
+        tmp=$(mktemp -d)
+        if curl -fsSL --max-time 120 https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$tmp/install.sh" 2>/dev/null; then
+            NONINTERACTIVE=1 /bin/bash "$tmp/install.sh"
+        else
+            warn "Homebrew 安装脚本下载失败"
+        fi
+        rm -rf "$tmp"
+        BREW_BIN=$(command -v brew 2>/dev/null || true)
+        [ -z "$BREW_BIN" ] && [ -x /opt/homebrew/bin/brew ] && BREW_BIN=/opt/homebrew/bin/brew
+        [ -z "$BREW_BIN" ] && [ -x /usr/local/bin/brew ] && BREW_BIN=/usr/local/bin/brew
+        if [ -n "$BREW_BIN" ]; then
+            export PATH="$(dirname "$BREW_BIN"):$PATH"
+            ok "brew: $("$BREW_BIN" --version 2>/dev/null | head -1) ($BREW_BIN)"
+            return 0
+        fi
+    fi
+    warn "未找到 brew，跳过工具安装；可执行官方安装脚本，或加 --install-brew"
+    TOOLS_SKIP=1
+}
+
+if [ "$PKG" = "brew" ]; then
+    ensure_brew
 else
-    warn "mise 不可用，跳过工具安装"
-    CONFIG_ONLY=1
+    if ! command -v mise >/dev/null 2>&1; then
+        log "安装 mise"
+        if [ "$DRY_RUN" -eq 1 ]; then
+            echo '[dry-run] curl -fsSL https://mise.run | sh'
+        else
+            curl -fsSL https://mise.run | sh
+        fi
+    fi
+    export PATH="$HOME/.local/bin:$PATH"
+    if command -v mise >/dev/null 2>&1; then
+        ok "mise: $(mise --version 2>/dev/null | head -1)"
+    else
+        warn "mise 不可用，跳过工具安装"
+        CONFIG_ONLY=1
+    fi
 fi
 
 export CI=1
@@ -592,11 +718,25 @@ mise_install_tools() {
     done
 }
 
-if [ "$CONFIG_ONLY" -eq 0 ]; then
-    log "通过 mise 安装工具"
-    mise_install_tools
+brew_install_tools() {
+    printf '%s\n' "$TOOLS_BREW" | while IFS='|' read -r formula bin; do
+        [ -z "$formula" ] && continue
+        if command -v "$bin" >/dev/null 2>&1; then
+            ok "已安装，跳过: $bin"
+            continue
+        fi
+        log "brew install $formula"
+        run "$BREW_BIN" install "$formula"
+    done
+}
+
+if [ "$CONFIG_ONLY" -eq 0 ] && [ "$TOOLS_SKIP" -eq 0 ]; then
+    case "$PKG" in
+        brew) log "通过 Homebrew 安装工具"; brew_install_tools ;;
+        mise) log "通过 mise 安装工具"; mise_install_tools ;;
+    esac
 else
-    log "跳过工具安装 (--config-only / mise 不可用)"
+    log "跳过工具安装 (--config-only / 包管理器不可用)"
 fi
 
 # ── 4. 安装 Nerd Font（starship 需要，与 shell 无关）───────────
@@ -619,6 +759,49 @@ if [ "$SKIP_FONT" -eq 0 ]; then
     fi
 fi
 
+# 按包管理器生成初始化片段：mise 需要 activate，brew 需要 shellenv
+zsh_init_content() {
+    cat <<'EOF'
+# bootup 管理的 zsh 配置（由 ~/.zshrc 引入）
+export PATH="$HOME/.local/bin:$PATH"
+EOF
+    if [ "$PKG" = "brew" ]; then
+        if [ -n "${BREW_BIN:-}" ]; then
+            printf 'eval "$(%s shellenv)"\n' "$BREW_BIN"
+        fi
+    else
+        cat <<'EOF'
+# mise 必须最先加载，后续 starship / zoxide 依赖其 shims
+eval "$(mise activate zsh)"
+EOF
+    fi
+    cat <<'EOF'
+eval "$(starship init zsh)"
+eval "$(zoxide init zsh)"
+EOF
+}
+
+bash_init_content() {
+    cat <<'EOF'
+# bootup 管理的 bash 配置（由 ~/.bashrc 引入）
+export PATH="$HOME/.local/bin:$PATH"
+EOF
+    if [ "$PKG" = "brew" ]; then
+        if [ -n "${BREW_BIN:-}" ]; then
+            printf 'eval "$(%s shellenv)"\n' "$BREW_BIN"
+        fi
+    else
+        cat <<'EOF'
+# mise 必须最先加载，后续 starship / zoxide 依赖其 shims
+eval "$(mise activate bash)"
+EOF
+    fi
+    cat <<'EOF'
+eval "$(starship init bash)"
+eval "$(zoxide init bash)"
+EOF
+}
+
 # ── 5. 写入 shell 初始化配置（按所选 shell 分支）───────────────
 if [ "$SKIP_SHELL" -eq 1 ]; then
     log "跳过 shell 配置 (--skip-shell)"
@@ -635,23 +818,13 @@ case "$SELECTED_SHELL" in
         ;;
     zsh)
         ZSH_CONFIG="$HOME/.config/bootup/init.zsh"
-        ZSH_CONTENT='# bootup 管理的 zsh 配置（由 ~/.zshrc 引入）
-export PATH="$HOME/.local/bin:$PATH"
-# mise 必须最先加载，后续 starship / zoxide 依赖其 shims
-eval "$(mise activate zsh)"
-eval "$(starship init zsh)"
-eval "$(zoxide init zsh)"'
+        ZSH_CONTENT=$(zsh_init_content)
         write_config_file "$ZSH_CONTENT" "$ZSH_CONFIG"
         ensure_source_line "$HOME/.zshrc" "source $ZSH_CONFIG"
         ;;
     bash)
         BASH_CONFIG="$HOME/.config/bootup/init.bash"
-        BASH_CONTENT='# bootup 管理的 bash 配置（由 ~/.bashrc 引入）
-export PATH="$HOME/.local/bin:$PATH"
-# mise 必须最先加载，后续 starship / zoxide 依赖其 shims
-eval "$(mise activate bash)"
-eval "$(starship init bash)"
-eval "$(zoxide init bash)"'
+        BASH_CONTENT=$(bash_init_content)
         write_config_file "$BASH_CONTENT" "$BASH_CONFIG"
         ensure_source_line "$HOME/.bashrc" "source $BASH_CONFIG"
         ;;
@@ -667,9 +840,19 @@ fi
 if [ "$SKIP_SHELL" -eq 0 ]; then
     case "$SELECTED_SHELL" in
         fish)
-            TARGET_SHELL_BIN=$(mise which fish 2>/dev/null || true)
-            if [ -z "$TARGET_SHELL_BIN" ] || [ ! -x "$TARGET_SHELL_BIN" ]; then
+            if [ "$PKG" = "brew" ]; then
                 TARGET_SHELL_BIN=$(command -v fish 2>/dev/null || true)
+                if [ -z "$TARGET_SHELL_BIN" ] && [ -x /opt/homebrew/bin/fish ]; then
+                    TARGET_SHELL_BIN=/opt/homebrew/bin/fish
+                fi
+                if [ -z "$TARGET_SHELL_BIN" ] && [ -x /usr/local/bin/fish ]; then
+                    TARGET_SHELL_BIN=/usr/local/bin/fish
+                fi
+            else
+                TARGET_SHELL_BIN=$(mise which fish 2>/dev/null || true)
+                if [ -z "$TARGET_SHELL_BIN" ] || [ ! -x "$TARGET_SHELL_BIN" ]; then
+                    TARGET_SHELL_BIN=$(command -v fish 2>/dev/null || true)
+                fi
             fi
             ;;
         zsh)  TARGET_SHELL_BIN="$ZSH_BIN" ;;
@@ -682,7 +865,7 @@ if [ "$SKIP_SHELL" -eq 0 ]; then
             if ! grep -qxF "$TARGET_SHELL_BIN" /etc/shells 2>/dev/null; then
                 printf '%s\n' "$TARGET_SHELL_BIN" | sudo_run tee -a /etc/shells >/dev/null
             fi
-            if [ "$SELECTED_SHELL" = "fish" ] && [ -d /usr/local/bin ]; then
+            if [ "$SELECTED_SHELL" = "fish" ] && [ "$OS" != "macos" ] && [ -d /usr/local/bin ]; then
                 sudo_run ln -sf "$TARGET_SHELL_BIN" /usr/local/bin/fish
                 ok "软链: /usr/local/bin/fish -> $TARGET_SHELL_BIN"
             fi

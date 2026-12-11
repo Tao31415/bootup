@@ -1,10 +1,10 @@
 # bootup
 
-一条命令把新的 Linux 设备带到可用的开发环境。**纯 Shell，无 Go 依赖。**
+一条命令把新的 Linux / macOS 设备带到可用的开发环境。**纯 Shell，无 Go 依赖。**
 
 > 仓库默认分支为 `shell-only`（Gitee / GitHub 一致）；`main` 保留为后续 Go CLI 的备份分支。
 
-- 包管理全部交给 [mise](https://mise.jdx.dev)
+- 包管理：Linux 用 [mise](https://mise.jdx.dev)，macOS 用 [Homebrew](https://brew.sh)
 - 脚本负责：Nerd Font、shell 初始化配置、默认 shell、LazyVim starter
 
 ## 快速开始
@@ -23,6 +23,7 @@ curl -fsSL https://gitee.com/tao2333/bootup/raw/shell-only/bootup.sh | BOOTUP_RE
 
 > 必须用 `bash`（`curl ... | sh` 在 Linux 上会因 dash 不支持 `pipefail` 而失败）。
 > Gitee 版脚本是从 GitHub 镜像过来的，默认资源源仍是 GitHub；要国内下载需加 `BOOTUP_REPO`。
+> macOS 上同样的命令即可，包管理器会自动选 Homebrew（不安装 mise）。
 
 管道执行时脚本身旁没有 `resources/`，会自动自举到 `~/.local/share/bootup`（可用 `BOOTUP_HOME` 覆盖），下载顺序：
 
@@ -37,7 +38,7 @@ curl -fsSL https://gitee.com/tao2333/bootup/raw/shell-only/bootup.sh | BOOTUP_RE
 运行时会询问选择（非交互环境默认 fish）：
 
 ```
-1) fish   （由 mise 提供，始终可选）
+1) fish   （由当前包管理器提供：Linux = mise，macOS = Homebrew）
 2) zsh    （仅系统已安装时显示）
 3) bash   （仅系统已安装时显示）
 ```
@@ -46,11 +47,12 @@ curl -fsSL https://gitee.com/tao2333/bootup/raw/shell-only/bootup.sh | BOOTUP_RE
 
 | 选择 | 写入内容 |
 |---|---|
-| fish | `~/.config/fish/config.fish` + `conf.d/{00-mise,starship,zoxide}.fish` |
+| fish | `~/.config/fish/config.fish` + `conf.d/{00-mise,00-brew,starship,zoxide}.fish` |
 | zsh | `~/.config/bootup/init.zsh`，并在 `~/.zshrc` 追加 `source` 行 |
 | bash | `~/.config/bootup/init.bash`，并在 `~/.bashrc` 追加 `source` 行 |
 
-fish 还会创建 `/usr/local/bin/fish` 软链并执行 `chsh`。
+zsh/bash 配置按包管理器生成：mise 写 `mise activate`，Homebrew 写 `brew shellenv`。
+fish 在 Linux 上还会创建 `/usr/local/bin/fish` 软链；两个平台都会写入 `/etc/shells` 并执行 `chsh`。
 
 ## 常用参数
 
@@ -61,12 +63,23 @@ bash bootup.sh --shell fish|zsh|bash      # 跳过交互
 bash bootup.sh --config-only              # 跳过工具安装
 bash bootup.sh --skip-font                # 不装字体
 bash bootup.sh --skip-shell               # 不改 shell 配置
+bash bootup.sh --install-brew             # macOS: brew 缺失时执行官方安装脚本
+bash bootup.sh --package-manager brew|mise # 覆盖自动选择的包管理器
 bash bootup.sh --completion fish|zsh|bash # 生成补全脚本
 bash bootup.sh --version                  # 版本与项目信息
 bash bootup.sh --help                     # 完整帮助
 ```
 
-环境变量：`BOOTUP_SHELL`（指定 shell）、`BOOTUP_HOME`（自举目录）、`BOOTUP_REPO`（覆盖自举源）。
+环境变量：`BOOTUP_SHELL`（指定 shell）、`BOOTUP_HOME`（自举目录）、`BOOTUP_REPO`（覆盖自举源）、`BOOTUP_PKG`（`brew` / `mise`）。
+
+## macOS 说明
+
+- 自动探测 `brew`、`/opt/homebrew/bin/brew`（Apple Silicon）、`/usr/local/bin/brew`（Intel）；找到后注入当前 PATH，不改动系统配置文件。
+- **brew 缺失时默认只提示并跳过工具安装**，不会自作主张安装 Homebrew；需要时显式加 `--install-brew`（非交互执行官方脚本）。
+- 工具映射：`neovim starship gh btop zoxide tree-sitter lazygit ripgrep fd fastfetch fish`，以及 `anomalyco/tap/opencode-v2`（opencode 走官方 tap，brew 会自动添加）。
+- 已存在的工具按二进制名检测并跳过，不会重复安装。
+- 字体安装到 `~/Library/Fonts`，macOS 无需刷新字体缓存。
+- `--doctor` 在 macOS 上检查 brew 与工具、fish 的 `00-brew.fish`、字体目录、登录 shell（用 `dscl` 替代 Linux 的 `getent`）。
 
 ## 默认安装的工具
 

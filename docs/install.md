@@ -1,29 +1,30 @@
 # 工具安装参考
 
 > 更新：2026-12-06
-> `bootup.sh` 通过 mise 自动安装下列工具；本文记录工具的 mise 规格与手动安装方式（离线 / 排障时使用）。
+> `bootup.sh` 在 Linux 用 mise、macOS 用 Homebrew 自动安装下列工具；本文记录两种映射与手动安装方式（离线 / 排障时使用）。
 > 一键安装与参数说明见 [README](../README.md)；设计取舍与实测数据见 [TOOLCHAIN.md](TOOLCHAIN.md)。
 
 ## 1. 工具清单
 
-`bootup.sh` 的 `TOOLS` 列表（统一 `@latest`）：
+`bootup.sh` 的 `TOOLS`（Linux，统一 `@latest`）与 `TOOLS_BREW`（macOS）列表：
 
-| 工具 | mise spec | 验证二进制 | 用途 |
-|---|---|---|---|
-| neovim | `neovim@latest` | nvim | 编辑器（LazyVim 宿主） |
-| starship | `starship@latest` | starship | 提示符 |
-| gh | `gh@latest` | gh | GitHub CLI |
-| btop | `btop@latest` | btop | 资源监控 |
-| zoxide | `zoxide@latest` | zoxide | 智能目录跳转 |
-| tree-sitter | `tree-sitter@latest` | tree-sitter | LazyVim 解析器 |
-| lazygit | `lazygit@latest` | lazygit | nvim 内嵌 git 客户端 |
-| ripgrep | `ripgrep@latest` | rg | 搜索 |
-| fd | `fd@latest` | fd | 搜索 |
-| fastfetch | `fastfetch@latest` | fastfetch | 系统信息 |
-| fish | `aqua:fish-shell/fish-shell@latest` | fish | 默认 shell（无 mise 短名） |
-| opencode | `github:anomalyco/opencode@latest` | opencode | AI 编码 Agent（短名走 npm 会失败） |
+| 工具 | mise spec | brew formula | 验证二进制 | 用途 |
+|---|---|---|---|---|
+| neovim | `neovim@latest` | `neovim` | nvim | 编辑器（LazyVim 宿主） |
+| starship | `starship@latest` | `starship` | starship | 提示符 |
+| gh | `gh@latest` | `gh` | gh | GitHub CLI |
+| btop | `btop@latest` | `btop` | btop | 资源监控 |
+| zoxide | `zoxide@latest` | `zoxide` | zoxide | 智能目录跳转 |
+| tree-sitter | `tree-sitter@latest` | `tree-sitter` | tree-sitter | LazyVim 解析器 |
+| lazygit | `lazygit@latest` | `lazygit` | lazygit | nvim 内嵌 git 客户端 |
+| ripgrep | `ripgrep@latest` | `ripgrep` | rg | 搜索 |
+| fd | `fd@latest` | `fd` | fd | 搜索 |
+| fastfetch | `fastfetch@latest` | `fastfetch` | fastfetch | 系统信息 |
+| fish | `aqua:fish-shell/fish-shell@latest` | `fish` | fish | 默认 shell（无 mise 短名） |
+| opencode | `github:anomalyco/opencode@latest` | `anomalyco/tap/opencode-v2` | opencode | AI 编码 Agent（短名走 npm 会失败） |
 
-手动等价：`mise use -g <spec>`。脚本先用 `mise exec -- <bin> --version` 判断是否已装，已装则跳过。
+手动等价：Linux `mise use -g <spec>`，macOS `brew install <formula>`。
+脚本先用 `mise exec -- <bin> --version`（Linux）或 `command -v <bin>`（macOS）判断是否已装，已装则跳过。
 
 ## 2. 手动安装方式
 
