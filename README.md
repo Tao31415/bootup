@@ -41,7 +41,7 @@ curl -fsSL https://gitee.com/tao2333/bootup/raw/shell-only/bootup.sh | BOOTUP_RE
 - 无 `fzf`：打印编号列表，输入空格/逗号分隔的编号（支持 `1-3` 范围）、`all`、`none`；回车采用默认选择
 - 非交互（`curl ... | bash` / CI / `--dry-run`）：不弹窗，采用默认选择；`--no-tools` 可显式跳过
 
-预选的默认工具为 11 项（见下表）。完整目录、mise/brew 映射与中文简述见 [`docs/install.md`](docs/install.md) §1。
+预选的默认工具为 12 项（见下表）。完整目录、mise/brew 映射与中文简述见 [`docs/install.md`](docs/install.md) §1。
 
 ## 默认 shell
 
@@ -97,9 +97,10 @@ bash bootup.sh --help                     # 完整帮助
 
 ## 预选的核心工具
 
-neovim · starship · gh · btop · zoxide · fd · fastfetch · fish · fzf · tailscale · mole
+neovim · starship · gh · btop · zoxide · fd · fastfetch · fish · git · fzf · tailscale · mole
 
-其中 `mole` 是 macOS 专用的硬盘清理/卸载工具，Linux 上会告警跳过；其余 10 项两端通用。
+其中 `mole` 是 macOS 专用的硬盘清理/卸载工具，Linux 上会告警跳过；其余 11 项两端通用。
+`git` 在 macOS 由 brew 安装，Linux 因 mise 无对应后端改由系统包管理器（apt/dnf）补装 —— 它也是 LazyVim 的前置依赖。
 `lazygit` / `ripgrep` / `opencode` 已移到可选列表。完整目录见 [`docs/install.md`](docs/install.md) §1。
 
 ## Release 打包

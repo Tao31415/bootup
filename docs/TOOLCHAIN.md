@@ -163,7 +163,7 @@ macOS 的 `/bin/bash` 是 3.2.57：不支持关联数组、`${v^^}` 大小写转
 
 工具选择约定：
 
-- 启动时先多选工具再选 shell；预选 `默认=1` 的 11 项（其中 `mole` 平台为 `mac`，Linux 实际预选 10 项）。
+- 启动时先多选工具再选 shell；预选 `默认=1` 的 12 项（其中 `mole` 平台为 `mac`，Linux 实际预选 11 项；`git` 无 mise 后端，Linux 走系统包管理器补装）。
 - `fzf --multi` 可用时用 `start:` 绑定真实预勾选；否则退回编号输入（空格/逗号、`1-3` 范围、`all` / `none`、空回车=默认）。
 - 非交互（`curl | bash`、CI、`--dry-run`）不弹窗，用默认集；`--tools` / `--all-tools` / `--no-tools` 与 `BOOTUP_TOOLS` 可显式控制，命令行优先。
 - 平台值 `mac`（仅 macOS 的 CLI）与 `cask`（仅 macOS 的 GUI）在 Linux 告警跳过；无 mise spec 的 CLI 同样跳过，均不造成硬失败。

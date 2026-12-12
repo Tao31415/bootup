@@ -45,6 +45,7 @@ zoxide|更聪明的 cd（按访问频次跳目录）|zoxide@latest|zoxide|zoxide
 fd|简单快速的 find 替代品|fd@latest|fd|fd|cli|1
 fastfetch|快速的系统信息查询与展示|fastfetch@latest|fastfetch|fastfetch|cli|1
 fish|友好易用的交互式 shell|aqua:fish-shell/fish-shell@latest|fish|fish|cli|1
+git|分布式版本控制（LazyVim 必需；Linux 走系统包管理器）|-|git|git|cli|1
 fzf|通用命令行模糊查找器|fzf@latest|fzf|fzf|cli|1
 tailscale|WireGuard 零配置组网 VPN|tailscale@latest|tailscale|tailscale|cli|1
 mole|Mac 深度清理/卸载/监测工具|-|mole|mo|mac|1
@@ -154,6 +155,7 @@ SKIP_SHELL=0
 INSTALL_BREW=0
 TOOLS_SKIP=0
 TOOLS_NONE=0
+NEED_GIT=0
 TOOLS_OPT=""
 TOOLS_MODE=""
 TOOLS_EXPLICIT=0
@@ -574,6 +576,7 @@ doctor() {
     for cmd in curl unzip chsh cmp; do
         check "依赖: $cmd" command -v "$cmd"
     done
+    check "依赖: git" command -v git
     if [ "$DOC_PKG" = "brew" ]; then
         if command -v brew >/dev/null 2>&1; then
             ok "brew: $(brew --version 2>/dev/null | head -1)"
@@ -822,7 +825,7 @@ resolve_tool_selection() {
             warn "跳过 ${c_id}：仅 macOS 可用"
             continue
         fi
-        if [ "$PKG" = mise ] && [ "$c_plat" = cli ] && [ "$c_mise" = "-" ]; then
+        if [ "$PKG" = mise ] && [ "$c_plat" = cli ] && [ "$c_mise" = "-" ] && [ "$c_id" != git ]; then
             warn "跳过 ${c_id}：无 mise spec"
             continue
         fi
@@ -830,6 +833,7 @@ resolve_tool_selection() {
             warn "跳过 ${c_id}：无 brew 目标"
             continue
         fi
+        if [ "$c_id" = git ]; then NEED_GIT=1; fi
         _filtered="$_filtered$c_id "
     done <<EOF
 $CATALOG
@@ -910,6 +914,27 @@ if [ "$need_dnf" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     # Fedora: chsh 在 util-linux，cmp 在 diffutils
     sudo_run dnf install -y -q curl unzip ca-certificates util-linux diffutils
 fi
+
+# git 没有 mise 后端：Linux 上用系统包管理器补装；macOS 由 brew 处理
+ensure_git() {
+    if command -v git >/dev/null 2>&1; then
+        ok "git: $(git --version 2>/dev/null | head -1)"
+        return 0
+    fi
+    [ "$NEED_GIT" -eq 1 ] || return 0
+    if [ "$DRY_RUN" -eq 1 ]; then
+        printf '[dry-run] 通过系统包管理器安装 git\n'
+        return 0
+    fi
+    if command -v apt-get >/dev/null 2>&1; then
+        sudo_run apt-get install -y -qq git
+    elif command -v dnf >/dev/null 2>&1; then
+        sudo_run dnf install -y -q git
+    else
+        warn "无法自动安装 git，请手动安装（LazyVim 需要 git ≥ 2.19）"
+    fi
+}
+if [ "$OS" = "linux" ]; then ensure_git; fi
 
 # ── 2. 准备包管理器 ────────────────────────────────────────────
 ensure_brew() {

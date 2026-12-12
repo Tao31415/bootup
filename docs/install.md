@@ -8,7 +8,7 @@
 
 唯一真相源是 `bootup.sh` 的 `CATALOG`，每行 7 字段：`id|简述|mise spec|brew 目标|二进制|平台|默认`。
 `-` 表示无对应项；`mac` 为仅 macOS 的 CLI，`cask` 为仅 macOS 的 GUI；两者及无 mise spec 的 CLI 在 Linux 告警跳过。
-"默认"列为 1 的 11 项是启动时预选的核心工具（其中 mole 仅 macOS，Linux 实际预选 10 项）。
+"默认"列为 1 的 12 项是启动时预选的核心工具（其中 mole 仅 macOS，Linux 实际预选 11 项；git 在 Linux 由系统包管理器安装）。
 
 | id | 简述 | mise spec | brew 目标 | 二进制 | 平台 | 默认 |
 |---|---|---|---|---|---|---|
@@ -20,6 +20,7 @@
 | fd | 简单快速的 find 替代品 | `fd@latest` | `fd` | fd | cli | 1 |
 | fastfetch | 快速的系统信息查询与展示 | `fastfetch@latest` | `fastfetch` | fastfetch | cli | 1 |
 | fish | 友好易用的交互式 shell | `aqua:fish-shell/fish-shell@latest` | `fish` | fish | cli | 1 |
+| git | 分布式版本控制（LazyVim 必需） | - | `git` | git | cli | 1 |
 | fzf | 通用命令行模糊查找器 | `fzf@latest` | `fzf` | fzf | cli | 1 |
 | tailscale | WireGuard 零配置组网 VPN | `tailscale@latest` | `tailscale` | tailscale | cli | 1 |
 | mole | Mac 深度清理/卸载/监测工具 | - | `mole` | mo | mac | 1 |
@@ -119,7 +120,7 @@
 
 - 优先 `mise use -g fastfetch`；本文不展开手动渠道
 
-**无需额外配置步骤**（二进制落到 PATH 即可）：gh / btop / lazygit / opencode / ripgrep / fd / fastfetch。
+**无需额外配置步骤**（二进制落到 PATH 即可）：git / gh / btop / lazygit / opencode / ripgrep / fd / fastfetch。git 在 Linux 无 mise 后端，由前置步骤用 apt/dnf 补装。
 **需要写 shell 配置**：starship / zoxide / mise / fish / neovim。
 
 ## 3. 脚本写入的配置
@@ -143,4 +144,4 @@
 - C 编译器：编译 treesitter parser
 - tree-sitter 库：由 neovim 的 brew / mise 依赖带入，无需单独安装 CLI
 - ripgrep / fd / curl / unzip：脚本已通过包管理器与前置依赖提供
-- lazygit：可选，默认预选
+- lazygit：可选，默认不选
