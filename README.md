@@ -35,7 +35,7 @@ curl -fsSL https://gitee.com/tao2333/bootup/raw/shell-only/bootup.sh | BOOTUP_RE
 
 ## 工具选择
 
-启动后会先弹出推荐软件清单进行多选（在默认 shell 选择之前）：
+启动后会先展示一张 **已安装 ✓ / 待安装** 清单（按当前 PATH 与 brew 只读判定），再弹出推荐软件多选（在默认 shell 选择之前）：
 
 - 有 `fzf` 且是交互终端：用 `fzf --multi`，`Tab` 切换、`Enter` 确认；默认核心工具已预勾选，`Ctrl-X` 可清空
 - 无 `fzf`：打印编号列表，输入空格/逗号分隔的编号（支持 `1-3` 范围）、`all`、`none`；回车采用默认选择

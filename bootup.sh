@@ -703,6 +703,20 @@ ZSH_BIN=$(command -v zsh 2>/dev/null || true)
 BASH_BIN=$(command -v bash 2>/dev/null || true)
 
 # ── 工具多选（fzf 优先，编号回退）──────────────────────────────
+# 只读判定是否已安装：CLI 看 PATH，cask 看 brew list --cask，无二进制的 formula 看 brew list --formula
+tool_installed() {
+    _formula=$1; _bin=$2; _plat=$3
+    if [ "$_plat" = cask ]; then
+        if command -v brew >/dev/null 2>&1 && brew list --cask "$_formula" >/dev/null 2>&1; then return 0; fi
+        return 1
+    fi
+    if [ "$_bin" != "-" ] && command -v "$_bin" >/dev/null 2>&1; then return 0; fi
+    if [ "$_bin" = "-" ] && command -v brew >/dev/null 2>&1 && brew list --formula "$_formula" >/dev/null 2>&1; then
+        return 0
+    fi
+    return 1
+}
+
 add_index_to_selection() {
     if [ "$1" -lt 1 ] || [ "$1" -gt "$CAT_N" ]; then
         warn "忽略无效编号: $1"
@@ -714,7 +728,7 @@ add_index_to_selection() {
 
 select_tools() {
     CAT_N=0
-    declare -a CAT_ID CAT_LABEL CAT_PLAT CAT_DEF
+    declare -a CAT_ID CAT_LABEL CAT_PLAT CAT_DEF CAT_STAT
     _items=""
     _bind=""
     _def_count=0
@@ -729,7 +743,14 @@ select_tools() {
         if [ "$c_def" = 1 ]; then _mark="[*]"; _def_count=$((_def_count + 1)); fi
         _plat=""
         if [ "$c_plat" = cask ] || [ "$c_plat" = mac ]; then _plat=" [仅 macOS]"; fi
-        _items="$_items$c_id"$'\t'"$_mark $c_label$_plat"$'\n'
+        if tool_installed "$c_brew" "$c_bin" "$c_plat"; then
+            CAT_STAT[$CAT_N]=1
+            _stat="[已装]"
+        else
+            CAT_STAT[$CAT_N]=0
+            _stat="[待装]"
+        fi
+        _items="$_items$c_id"$'\t'"$_mark $_stat $c_label$_plat"$'\n'
         if [ "$c_def" = 1 ]; then
             [ -n "$_bind" ] && _bind="$_bind,"
             _bind="$_bind$CAT_N,toggle"
@@ -737,6 +758,20 @@ select_tools() {
     done <<EOF
 $CATALOG
 EOF
+
+    # 非交互不展示状态清单、不弹选择
+    if [ ! -t 0 ]; then printf '%s' "$DEFAULT_IDS"; return 0; fi
+
+    # 多选弹窗前先展示已安装 / 待安装清单（只读判定）
+    printf '\n已安装 ✓ / 待安装 · （按当前 PATH 与 brew 判定）：\n' >&2
+    _i=1
+    while [ "$_i" -le "$CAT_N" ]; do
+        _stat="·"; if [ "${CAT_STAT[$_i]}" = 1 ]; then _stat="✓"; fi
+        _plat=""; if [ "${CAT_PLAT[$_i]}" = cask ] || [ "${CAT_PLAT[$_i]}" = mac ]; then _plat=" [仅 macOS]"; fi
+        printf '  %s %-18s %s%s\n' "$_stat" "${CAT_ID[$_i]}" "${CAT_LABEL[$_i]}" "$_plat" >&2
+        _i=$((_i + 1))
+    done
+    printf '\n' >&2
 
     # fzf 多选：start 绑定逐条 toggle 实现真实预勾选；输出原行，第一列是 id
     if command -v fzf >/dev/null 2>&1 && [ -t 0 ]; then
@@ -752,13 +787,13 @@ EOF
     fi
 
     # 无 fzf：编号输入
-    if [ ! -t 0 ]; then printf '%s' "$DEFAULT_IDS"; return 0; fi
-    printf '\n可安装的工具（默认预选 %s 项）：\n' "$_def_count" >&2
+    printf '可选择的工具（默认预选 %s 项）：\n' "$_def_count" >&2
     _i=1
     while [ "$_i" -le "$CAT_N" ]; do
         _mark=""; if [ "${CAT_DEF[$_i]}" = 1 ]; then _mark="[*]"; fi
-        _plat=""; if [ "${CAT_PLAT[$_i]}" = cask ]; then _plat=" [仅 macOS]"; fi
-        printf '  %2d) %-4s %-18s — %s%s\n' "$_i" "$_mark" "${CAT_ID[$_i]}" "${CAT_LABEL[$_i]}" "$_plat" >&2
+        _stat="·"; if [ "${CAT_STAT[$_i]}" = 1 ]; then _stat="✓"; fi
+        _plat=""; if [ "${CAT_PLAT[$_i]}" = cask ] || [ "${CAT_PLAT[$_i]}" = mac ]; then _plat=" [仅 macOS]"; fi
+        printf '  %2d) %-4s %s %-18s — %s%s\n' "$_i" "$_mark" "$_stat" "${CAT_ID[$_i]}" "${CAT_LABEL[$_i]}" "$_plat" >&2
         _i=$((_i + 1))
     done
     printf '输入编号（空格/逗号分隔，支持 1-3，all/none，回车=默认）: ' >&2
