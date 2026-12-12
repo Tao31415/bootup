@@ -12,15 +12,18 @@
 #   bash bootup.sh --config-only            # 跳过工具安装，只做配置
 #   bash bootup.sh --skip-font              # 不安装 Nerd Font
 #   bash bootup.sh --skip-shell             # 不改默认 shell，也不写 shell 配置
+#   bash bootup.sh --tools id,id,...        # 指定要安装的工具（逗号分隔的 id）
+#   bash bootup.sh --all-tools              # 安装清单里的全部工具
+#   bash bootup.sh --no-tools               # 不安装任何工具
 #   bash bootup.sh --doctor                 # 只读自检，报告环境状态
 #   bash bootup.sh --completion fish|zsh|bash  # 输出 shell 补全脚本
 #   bash bootup.sh --version | --about      # 版本与项目信息
 #
-# 也可用环境变量 BOOTUP_SHELL 指定 shell（优先级低于 --shell）。
+# 也可用环境变量 BOOTUP_SHELL 指定 shell、BOOTUP_TOOLS 指定工具（优先级低于命令行参数）。
 # 兼容 macOS 自带 bash 3.2：不用关联数组 / ${v^^} / mapfile。
 set -euo pipefail
 
-BOOTUP_VERSION="0.2.0"
+BOOTUP_VERSION="0.3.0"
 # 发行版内置默认源；管道执行时用它，可用 BOOTUP_REPO 覆盖（不依赖 git）
 BOOTUP_REPO_DEFAULT="https://github.com/Tao31415/bootup"
 BOOTUP_REPO="${BOOTUP_REPO:-}"
@@ -28,38 +31,121 @@ BOOTUP_ISSUES=""
 BOOTUP_ARCHIVE_URL=""
 BOOTUP_RESOURCES_URL=""
 
-# 默认工具清单，格式: spec|验证用二进制名
-TOOLS='
-neovim@latest|nvim
-starship@latest|starship
-gh@latest|gh
-btop@latest|btop
-zoxide@latest|zoxide
-tree-sitter@latest|tree-sitter
-lazygit@latest|lazygit
-ripgrep@latest|rg
-fd@latest|fd
-fastfetch@latest|fastfetch
-aqua:fish-shell/fish-shell@latest|fish
-github:anomalyco/opencode@latest|opencode
+# 推荐软件目录（唯一真相源）。格式：
+#   id|中文简述|mise_spec|brew_target|验证二进制|平台(cli/cask)|默认(1/0)
+# '-' 表示无对应项。cask 仅 macOS；无 mise spec 的 CLI 在 Linux 上告警跳过。
+CATALOG='
+# id|简述|mise spec|brew 目标|二进制|平台|默认
+# --- 预选的核心工具 ---
+neovim|现代重构版 Vim 编辑器（LazyVim 宿主）|neovim@latest|neovim|nvim|cli|1
+starship|跨 shell 的极简可定制提示符|starship@latest|starship|starship|cli|1
+gh|GitHub 官方命令行工具|gh@latest|gh|gh|cli|1
+btop|终端系统资源监视器|btop@latest|btop|btop|cli|1
+zoxide|更聪明的 cd（按访问频次跳目录）|zoxide@latest|zoxide|zoxide|cli|1
+lazygit|终端 Git 图形化 TUI|lazygit@latest|lazygit|lazygit|cli|1
+ripgrep|高速递归文本搜索|ripgrep@latest|ripgrep|rg|cli|1
+fd|简单快速的 find 替代品|fd@latest|fd|fd|cli|1
+fastfetch|快速的系统信息查询与展示|fastfetch@latest|fastfetch|fastfetch|cli|1
+fish|友好易用的交互式 shell|aqua:fish-shell/fish-shell@latest|fish|fish|cli|1
+opencode|终端 AI 编程代理|github:anomalyco/opencode@latest|anomalyco/tap/opencode-v2|opencode|cli|1
+# --- 可选 CLI ---
+bat|带语法高亮和 Git 标记的 cat|bat@latest|bat|bat|cli|0
+cmake|跨平台 C/C++ 构建系统生成器|cmake@latest|cmake|cmake|cli|0
+ffmpeg|音视频录制转换与流处理套件|ffmpeg@latest|ffmpeg|ffmpeg|cli|0
+fzf|通用命令行模糊查找器|fzf@latest|fzf|fzf|cli|0
+git-filter-repo|高速重写 Git 历史|git-filter-repo@latest|git-filter-repo|git-filter-repo|cli|0
+glow|终端 Markdown 阅读与渲染器|glow@latest|glow|glow|cli|0
+hugo|快速静态网站生成器|hugo@latest|hugo|hugo|cli|0
+mkcert|本地生成受信任的 HTTPS 开发证书|mkcert@latest|mkcert|mkcert|cli|0
+mole|Mac 深度清理/卸载/监测工具|github:tw93/Mole@latest|mole|mo|cli|0
+ninja|小巧高速的构建系统|ninja@latest|ninja|ninja|cli|0
+revive|Go 代码 linter|revive@latest|revive|revive|cli|0
+tailscale|WireGuard 零配置组网 VPN|tailscale@latest|tailscale|tailscale|cli|0
+yazi|极快的终端文件管理器|yazi@latest|yazi|yazi|cli|0
+gcc|GNU C/C++ 编译器|-|gcc|gcc|cli|0
+mosquitto|MQTT 消息代理服务器|-|mosquitto|mosquitto|cli|0
+qemu|通用机器与虚拟化模拟器|-|qemu|qemu|cli|0
+tesseract|OCR 光学字符识别引擎|-|tesseract|tesseract|cli|0
+tree|树形列出目录内容|-|tree|tree|cli|0
+wget|非交互式网络下载工具|-|wget|wget|cli|0
+audio-cpp|基于 ggml 的本地音频模型推理|-|0xshug0/audio-cpp/audio-cpp|-|cli|0
+glowm|终端渲染 Mermaid 的 Markdown 阅读器|-|atani/tap/glowm|-|cli|0
+# --- GUI cask：仅 macOS ---
+cc-switch|一键切换 AI 编程工具 API 配置|-|cc-switch|-|cask|0
+discord|语音视频文字聊天|-|discord|-|cask|0
+distroav|OBS 的 NDI 收发插件|-|distroav/tap/distroav|-|cask|0
+iina|macOS 原生视频播放器|-|iina|-|cask|0
+kiri|轻量 Docker 容器运行时|-|kiri|-|cask|0
+libndi|NDI 网络视频运行库|-|libndi|-|cask|0
+localsend|局域网跨平台传文件|-|localsend|-|cask|0
+obs|开源直播推流与录屏|-|obs|-|cask|0
+obsidian|本地 Markdown 双向链接笔记|-|obsidian|-|cask|0
+stats|菜单栏系统资源监控|-|stats|-|cask|0
+the-unarchiver|多格式解压工具|-|the-unarchiver|-|cask|0
 '
 
-# macOS/Homebrew 工具清单，格式: formula|验证用二进制名
-# opencode 需要官方 tap，brew install 会自动添加
-TOOLS_BREW='
-neovim|nvim
-starship|starship
-gh|gh
-btop|btop
-zoxide|zoxide
-tree-sitter-cli|tree-sitter
-lazygit|lazygit
-ripgrep|rg
-fd|fd
-fastfetch|fastfetch
-fish|fish
-anomalyco/tap/opencode-v2|opencode
-'
+id_in_selection() {
+    case "$2" in *" $1 "*) return 0 ;; *) return 1 ;; esac
+}
+
+pad_ids() {
+    _out=" "
+    for _x in $1; do
+        id_in_selection "$_x" "$_out" || _out="$_out$_x "
+    done
+    printf '%s' "$_out"
+}
+
+catalog_gate() {
+    case "$3" in
+        ALL)     return 0 ;;
+        DEFAULT) [ "$2" = 1 ] ;;
+        *)       id_in_selection "$1" "$3" ;;
+    esac
+}
+
+catalog_has_id() {
+    while IFS='|' read -r c_id c_label c_mise c_brew c_bin c_plat c_def || [ -n "$c_id" ]; do
+        case "$c_id" in ''|\#*) continue ;; esac
+        [ "$c_id" = "$1" ] && return 0
+    done <<EOF
+$CATALOG
+EOF
+    return 1
+}
+
+# $1=mise|brew, $2=gate(ALL/DEFAULT/" id ")；brew 输出第三字段为 cli/cask
+catalog_emit() {
+    _mode=$1; _gate=$2
+    while IFS='|' read -r c_id c_label c_mise c_brew c_bin c_plat c_def || [ -n "$c_id" ]; do
+        case "$c_id" in ''|\#*) continue ;; esac
+        catalog_gate "$c_id" "$c_def" "$_gate" || continue
+        if [ "$_mode" = mise ]; then
+            [ "$c_plat" = cli ] && [ "$c_mise" != "-" ] || continue
+            printf '%s|%s\n' "$c_mise" "$c_bin"
+        else
+            [ "$c_brew" != "-" ] || continue
+            printf '%s|%s|%s\n' "$c_brew" "$c_bin" "$c_plat"
+        fi
+    done <<EOF
+$CATALOG
+EOF
+}
+
+catalog_ids() {
+    _out=" "
+    while IFS='|' read -r c_id c_label c_mise c_brew c_bin c_plat c_def || [ -n "$c_id" ]; do
+        case "$c_id" in ''|\#*) continue ;; esac
+        catalog_gate "$c_id" "$c_def" "$1" && _out="$_out$c_id "
+    done <<EOF
+$CATALOG
+EOF
+    printf '%s' "$_out"
+}
+
+# doctor 只检查默认核心工具，避免可选软件造成大量失败噪音
+TOOLS=$(catalog_emit mise DEFAULT)
+TOOLS_BREW=$(catalog_emit brew DEFAULT)
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 RESOURCES="$SCRIPT_DIR/resources"
@@ -71,6 +157,15 @@ SKIP_FONT=0
 SKIP_SHELL=0
 INSTALL_BREW=0
 TOOLS_SKIP=0
+TOOLS_NONE=0
+TOOLS_OPT=""
+TOOLS_MODE=""
+TOOLS_EXPLICIT=0
+SELECTED_IDS=""
+SEL_TOOLS=""
+SEL_TOOLS_BREW=""
+DEFAULT_IDS=""
+ALL_IDS=""
 PKG_OPT=""
 BREW_BIN=""
 SHELL_OPT=""
@@ -85,6 +180,19 @@ while [ "$#" -gt 0 ]; do
         --skip-font)   SKIP_FONT=1 ;;
         --skip-shell)  SKIP_SHELL=1 ;;
         --install-brew) INSTALL_BREW=1 ;;
+        --tools)
+            shift
+            TOOLS_OPT="${1:-}"
+            TOOLS_MODE=list
+            TOOLS_EXPLICIT=1
+            ;;
+        --tools=*)
+            TOOLS_OPT="${1#--tools=}"
+            TOOLS_MODE=list
+            TOOLS_EXPLICIT=1
+            ;;
+        --all-tools)  TOOLS_MODE=all;  TOOLS_EXPLICIT=1 ;;
+        --no-tools)   TOOLS_MODE=none; TOOLS_EXPLICIT=1 ;;
         --package-manager)
             shift
             PKG_OPT="${1:-}"
@@ -153,6 +261,9 @@ bootup.sh —— 简化版引导脚本（纯 Shell）
   bash bootup.sh --skip-shell                # 不改默认 shell，也不写 shell 配置
   bash bootup.sh --install-brew              # macOS: 未安装 brew 时执行官方安装脚本
   bash bootup.sh --package-manager brew|mise # 覆盖自动选择的包管理器
+  bash bootup.sh --tools id,id,...           # 指定工具 id（逗号分隔）
+  bash bootup.sh --all-tools                 # 选择全部工具
+  bash bootup.sh --no-tools                  # 不安装任何工具
   bash bootup.sh --doctor                    # 只读自检，报告环境状态
   bash bootup.sh --completion fish|zsh|bash  # 输出 shell 补全脚本
   bash bootup.sh --version | --about         # 版本与项目信息
@@ -162,6 +273,7 @@ bootup.sh —— 简化版引导脚本（纯 Shell）
   BOOTUP_SHELL  指定默认 shell（优先级低于 --shell）
   BOOTUP_HOME   自举时仓库落地目录（默认 ~/.local/share/bootup）
   BOOTUP_PKG    覆盖包管理器（brew|mise，优先级低于 --package-manager）
+  BOOTUP_TOOLS  指定工具 id（逗号分隔，优先级低于 --tools/--all-tools/--no-tools）
 
 Repo:    $BOOTUP_REPO
 Issues:  $BOOTUP_ISSUES
@@ -187,6 +299,9 @@ complete -c bootup -l skip-font -d '不安装 Nerd Font'
 complete -c bootup -l skip-shell -d '不改默认 shell'
 complete -c bootup -l install-brew -d 'macOS: 未安装 brew 时执行官方安装脚本'
 complete -c bootup -l package-manager -r -a 'brew mise' -d '覆盖包管理器'
+complete -c bootup -l tools -r -d '指定工具 id（逗号分隔）'
+complete -c bootup -l all-tools -d '选择全部工具'
+complete -c bootup -l no-tools -d '不安装任何工具'
 complete -c bootup -l doctor -d '只读自检'
 complete -c bootup -l version -d '显示版本'
 complete -c bootup -l completion -r -a 'fish zsh bash' -d '生成补全脚本'
@@ -203,6 +318,9 @@ _arguments \
   '--skip-shell[不改默认 shell]' \
   '--install-brew[macOS: 未安装 brew 时执行官方安装脚本]' \
   '--package-manager=[覆盖包管理器]:pkg:(brew mise)' \
+  '--tools=[指定工具 id（逗号分隔）]:ids:' \
+  '--all-tools[选择全部工具]' \
+  '--no-tools[不安装任何工具]' \
   '--doctor[只读自检]' \
   '--version[显示版本]' \
   '--completion=[生成补全脚本]:shell:(fish zsh bash)' \
@@ -213,7 +331,7 @@ EOF
             cat <<'EOF'
 _bootup_completion() {
   local cur="${COMP_WORDS[COMP_CWORD]}"
-  COMPREPLY=( $(compgen -W '--dry-run --config-only --skip-font --skip-shell --install-brew --package-manager --doctor --version --help --completion --shell' -- "$cur") )
+  COMPREPLY=( $(compgen -W '--dry-run --config-only --skip-font --skip-shell --install-brew --package-manager --tools --all-tools --no-tools --doctor --version --help --completion --shell' -- "$cur") )
 }
 complete -F _bootup_completion bootup
 EOF
@@ -256,7 +374,8 @@ BANNER
     if [ "$(uname -s)" = "Darwin" ]; then PKG_LABEL=Homebrew; else PKG_LABEL=mise; fi
     cat <<FEATURES
     bootup.sh 将完成：
-      · 通过 $PKG_LABEL 安装常用开发工具（nvim / starship / zoxide / lazygit / fastfetch ...）
+      · 选择要安装的工具（fzf 多选，默认预选核心工具）
+      · 通过 $PKG_LABEL 安装所选工具（nvim / starship / zoxide / lazygit / fastfetch ...）
       · 安装 FiraCode Nerd Font
       · 写入所选 shell 的初始化配置
       · 切换默认 shell
@@ -463,9 +582,21 @@ doctor() {
         if command -v brew >/dev/null 2>&1; then
             ok "brew: $(brew --version 2>/dev/null | head -1)"
             passed=$((passed + 1))
-            printf '%s\n' "$TOOLS_BREW" | while IFS='|' read -r formula bin; do
+            printf '%s\n' "$TOOLS_BREW" | while IFS='|' read -r formula bin kind; do
                 [ -z "$formula" ] && continue
-                if command -v "$bin" >/dev/null 2>&1; then
+                if [ "$kind" = cask ]; then
+                    if brew list --cask "$formula" >/dev/null 2>&1; then
+                        ok "工具: $formula"
+                    else
+                        fail "工具: $formula"
+                    fi
+                elif [ "$bin" = "-" ]; then
+                    if brew list --formula "$formula" >/dev/null 2>&1; then
+                        ok "工具: $formula"
+                    else
+                        fail "工具: $formula"
+                    fi
+                elif command -v "$bin" >/dev/null 2>&1; then
                     ok "工具: $bin"
                 else
                     fail "工具: $bin"
@@ -560,7 +691,7 @@ esac
 PKG="${PKG_OPT:-${BOOTUP_PKG:-$PKG_DEFAULT}}"
 case "$PKG" in
     brew|mise) ;;
-    *) warn "未知包管理器: $PKG，回退到 $PKG_DEFAULT"; PKG="$PKG_DEFAULT" ;;
+    *) warn "未知包管理器: ${PKG}，回退到 ${PKG_DEFAULT}"; PKG="$PKG_DEFAULT" ;;
 esac
 if [ "$OS" = "macos" ]; then
     export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -568,9 +699,155 @@ fi
 log "平台: $OS / $ARCH / shell=${SHELL:-unknown}"
 log "环境: bash=$BASH_VERSION pkg=$PKG proxy=$( [ -n "${http_proxy:-}${https_proxy:-}" ] && echo yes || echo no)"
 
-# 系统中已有的 zsh / bash（fish 始终可选，由 mise 提供）
+# 系统中已有的 zsh / bash（fish 始终可选，由包管理器提供）
 ZSH_BIN=$(command -v zsh 2>/dev/null || true)
 BASH_BIN=$(command -v bash 2>/dev/null || true)
+
+# ── 工具多选（fzf 优先，编号回退）──────────────────────────────
+add_index_to_selection() {
+    if [ "$1" -lt 1 ] || [ "$1" -gt "$CAT_N" ]; then
+        warn "忽略无效编号: $1"
+        return 0
+    fi
+    _tid=${CAT_ID[$1]}
+    id_in_selection "$_tid" "$_tmp_sel" || _tmp_sel="$_tmp_sel$_tid "
+}
+
+select_tools() {
+    CAT_N=0
+    declare -a CAT_ID CAT_LABEL CAT_PLAT CAT_DEF
+    _items=""
+    _bind=""
+    _def_count=0
+    while IFS='|' read -r c_id c_label c_mise c_brew c_bin c_plat c_def || [ -n "$c_id" ]; do
+        case "$c_id" in ''|\#*) continue ;; esac
+        CAT_N=$((CAT_N + 1))
+        CAT_ID[$CAT_N]=$c_id
+        CAT_LABEL[$CAT_N]=$c_label
+        CAT_PLAT[$CAT_N]=$c_plat
+        CAT_DEF[$CAT_N]=$c_def
+        _mark=""
+        if [ "$c_def" = 1 ]; then _mark="[*]"; _def_count=$((_def_count + 1)); fi
+        _plat=""
+        if [ "$c_plat" = cask ]; then _plat=" [仅 macOS]"; fi
+        _items="$_items$c_id"$'\t'"$_mark $c_label$_plat"$'\n'
+        if [ "$c_def" = 1 ]; then
+            [ -n "$_bind" ] && _bind="$_bind,"
+            _bind="$_bind$CAT_N,toggle"
+        fi
+    done <<EOF
+$CATALOG
+EOF
+
+    # fzf 多选：start 绑定逐条 toggle 实现真实预勾选；输出原行，第一列是 id
+    if command -v fzf >/dev/null 2>&1 && [ -t 0 ]; then
+        _fzf_out=$(printf '%s' "$_items" | fzf --multi --delimiter=$'\t' --with-nth=2.. \
+            --bind "start:$_bind" --bind 'ctrl-x:clear-selection' \
+            --header='Tab 切换 | Enter 确认 | Ctrl-A 全选 | Ctrl-X 清空' \
+            --prompt='选择工具> ' 2>/dev/null) || _fzf_out=""
+        _res=$(printf '%s\n' "$_fzf_out" | while IFS=$'\t' read -r _id _rest; do
+            [ -n "$_id" ] && printf '%s ' "$_id"
+        done)
+        printf '%s' "${_res:- }"
+        return 0
+    fi
+
+    # 无 fzf：编号输入
+    if [ ! -t 0 ]; then printf '%s' "$DEFAULT_IDS"; return 0; fi
+    printf '\n可安装的工具（默认预选 %s 项）：\n' "$_def_count" >&2
+    _i=1
+    while [ "$_i" -le "$CAT_N" ]; do
+        _mark=""; if [ "${CAT_DEF[$_i]}" = 1 ]; then _mark="[*]"; fi
+        _plat=""; if [ "${CAT_PLAT[$_i]}" = cask ]; then _plat=" [仅 macOS]"; fi
+        printf '  %2d) %-4s %-18s — %s%s\n' "$_i" "$_mark" "${CAT_ID[$_i]}" "${CAT_LABEL[$_i]}" "$_plat" >&2
+        _i=$((_i + 1))
+    done
+    printf '输入编号（空格/逗号分隔，支持 1-3，all/none，回车=默认）: ' >&2
+    IFS= read -r choice || choice=""
+    choice=${choice%$'\r'}
+    case "$choice" in
+        "")          printf '%s' "$DEFAULT_IDS"; return 0 ;;
+        all|ALL)     printf '%s' "$ALL_IDS"; return 0 ;;
+        none|NONE)   printf '%s' " "; return 0 ;;
+    esac
+    choice=$(printf '%s' "$choice" | tr ',' ' ')
+    _tmp_sel=" "
+    for tok in $choice; do
+        case "$tok" in
+            *-*)
+                _from=${tok%-*}; _to=${tok#*-}
+                case "$_from$_to" in ''|*[!0-9]*) warn "忽略无效输入: $tok"; continue ;; esac
+                _j=$_from
+                while [ "$_j" -le "$_to" ]; do add_index_to_selection "$_j"; _j=$((_j + 1)); done
+                ;;
+            *)
+                case "$tok" in ''|*[!0-9]*) warn "忽略无效输入: $tok"; continue ;; esac
+                add_index_to_selection "$tok"
+                ;;
+        esac
+    done
+    printf '%s' "$_tmp_sel"
+}
+
+# 解析来源（命令行 > 环境变量 > 交互 > 默认），过滤平台不支持的项，生成安装清单
+resolve_tool_selection() {
+    DEFAULT_IDS=$(catalog_ids DEFAULT)
+    ALL_IDS=$(catalog_ids ALL)
+    _src=""
+    if [ "$TOOLS_EXPLICIT" -eq 1 ]; then
+        case "$TOOLS_MODE" in
+            list) _src=$(printf '%s' "$TOOLS_OPT" | tr ',' ' ') ;;
+            all)  _src="$ALL_IDS" ;;
+            none) _src="" ;;
+        esac
+    elif [ -n "${BOOTUP_TOOLS+x}" ]; then
+        _src=$(printf '%s' "$BOOTUP_TOOLS" | tr ',' ' ')
+    elif [ "$DRY_RUN" -eq 0 ] && [ "$CONFIG_ONLY" -eq 0 ] && [ -t 0 ]; then
+        _src=$(select_tools)
+    else
+        _src="$DEFAULT_IDS"
+    fi
+    if [ "$CONFIG_ONLY" -eq 1 ]; then _src=""; fi
+
+    _chosen=" "
+    for id in $_src; do
+        if catalog_has_id "$id"; then
+            _chosen=$(pad_ids "$_chosen$id ")
+        else
+            warn "未知工具 id: $id"
+        fi
+    done
+
+    _filtered=" "
+    while IFS='|' read -r c_id c_label c_mise c_brew c_bin c_plat c_def || [ -n "$c_id" ]; do
+        case "$c_id" in ''|\#*) continue ;; esac
+        id_in_selection "$c_id" "$_chosen" || continue
+        if [ "$c_plat" = cask ] && [ "$OS" != macos ]; then
+            warn "跳过 ${c_id}：仅 macOS 的 GUI cask"
+            continue
+        fi
+        if [ "$PKG" = mise ] && [ "$c_plat" = cli ] && [ "$c_mise" = "-" ]; then
+            warn "跳过 ${c_id}：无 mise spec"
+            continue
+        fi
+        if [ "$PKG" = brew ] && [ "$c_brew" = "-" ]; then
+            warn "跳过 ${c_id}：无 brew 目标"
+            continue
+        fi
+        _filtered="$_filtered$c_id "
+    done <<EOF
+$CATALOG
+EOF
+
+    SELECTED_IDS=$_filtered
+    SEL_TOOLS=$(catalog_emit mise "$_filtered")
+    SEL_TOOLS_BREW=$(catalog_emit brew "$_filtered")
+    if [ -z "$(printf '%s' "$_filtered" | tr -d ' ')" ]; then TOOLS_NONE=1; else TOOLS_NONE=0; fi
+    log "已选工具: $(printf '%s' "$_filtered" | sed 's/^ *//;s/ *$//')"
+}
+
+# 先选工具，再选 shell（管道 / dry-run 不弹交互，直接用默认值）
+resolve_tool_selection
 
 # ── 0. 交互式选择默认 shell ────────────────────────────────────
 select_shell() {
@@ -624,7 +901,7 @@ for cmd in curl unzip chsh cmp; do
                 elif command -v dnf >/dev/null 2>&1; then need_dnf=1
                 else warn "无法确定包管理器，请手动安装: $cmd"; fi
                 ;;
-            macos) warn "缺少 $cmd，请用 brew install 安装" ;;
+            macos) warn "缺少 ${cmd}，请用 brew install 安装" ;;
             *) warn "请手动安装: $cmd" ;;
         esac
     fi
@@ -678,7 +955,9 @@ ensure_brew() {
             return 0
         fi
     fi
-    warn "未找到 brew，跳过工具安装；可执行官方安装脚本，或加 --install-brew"
+    if [ "$TOOLS_NONE" -eq 0 ]; then
+        warn "未找到 brew，跳过工具安装；可执行官方安装脚本，或加 --install-brew"
+    fi
     TOOLS_SKIP=1
 }
 
@@ -705,9 +984,9 @@ fi
 export CI=1
 export MISE_YES=1
 
-# ── 3. 用 mise 安装工具 ────────────────────────────────────────
+# ── 3. 安装所选工具 ────────────────────────────────────────────
 mise_install_tools() {
-    printf '%s\n' "$TOOLS" | while IFS='|' read -r spec bin; do
+    printf '%s\n' "$SEL_TOOLS" | while IFS='|' read -r spec bin; do
         [ -z "$spec" ] && continue
         if [ -n "$bin" ] && mise exec -- "$bin" --version >/dev/null 2>&1; then
             ok "已安装，跳过: $spec"
@@ -719,24 +998,37 @@ mise_install_tools() {
 }
 
 brew_install_tools() {
-    printf '%s\n' "$TOOLS_BREW" | while IFS='|' read -r formula bin; do
+    printf '%s\n' "$SEL_TOOLS_BREW" | while IFS='|' read -r formula bin kind; do
         [ -z "$formula" ] && continue
-        if command -v "$bin" >/dev/null 2>&1; then
-            ok "已安装，跳过: $bin"
-            continue
+        if [ "$kind" = cask ]; then
+            if "$BREW_BIN" list --cask "$formula" >/dev/null 2>&1; then
+                ok "已安装 cask，跳过: $formula"
+                continue
+            fi
+            log "brew install --cask $formula"
+            run "$BREW_BIN" install --cask "$formula"
+        else
+            if [ "$bin" != "-" ] && command -v "$bin" >/dev/null 2>&1; then
+                ok "已安装，跳过: $bin"
+                continue
+            fi
+            if [ "$bin" = "-" ] && "$BREW_BIN" list --formula "$formula" >/dev/null 2>&1; then
+                ok "已安装，跳过: $formula"
+                continue
+            fi
+            log "brew install $formula"
+            run "$BREW_BIN" install "$formula"
         fi
-        log "brew install $formula"
-        run "$BREW_BIN" install "$formula"
     done
 }
 
-if [ "$CONFIG_ONLY" -eq 0 ] && [ "$TOOLS_SKIP" -eq 0 ]; then
+if [ "$CONFIG_ONLY" -eq 0 ] && [ "$TOOLS_SKIP" -eq 0 ] && [ "$TOOLS_NONE" -eq 0 ]; then
     case "$PKG" in
         brew) log "通过 Homebrew 安装工具"; brew_install_tools ;;
         mise) log "通过 mise 安装工具"; mise_install_tools ;;
     esac
 else
-    log "跳过工具安装 (--config-only / 包管理器不可用)"
+    log "跳过工具安装 (--config-only / 未选择 / 包管理器不可用)"
 fi
 
 # ── 4. 安装 Nerd Font（starship 需要，与 shell 无关）───────────

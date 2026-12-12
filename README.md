@@ -33,6 +33,16 @@ curl -fsSL https://gitee.com/tao2333/bootup/raw/shell-only/bootup.sh | BOOTUP_RE
 **全程不依赖 git** —— 不需要假设新机器已安装 git；LazyVim starter 也走 tarball 而非 `git clone`。
 已有资源时直接复用，不会重复下载。
 
+## 工具选择
+
+启动后会先弹出推荐软件清单进行多选（在默认 shell 选择之前）：
+
+- 有 `fzf` 且是交互终端：用 `fzf --multi`，`Tab` 切换、`Enter` 确认；默认核心工具已预勾选，`Ctrl-X` 可清空
+- 无 `fzf`：打印编号列表，输入空格/逗号分隔的编号（支持 `1-3` 范围）、`all`、`none`；回车采用默认选择
+- 非交互（`curl ... | bash` / CI / `--dry-run`）：不弹窗，采用默认选择；`--no-tools` 可显式跳过
+
+预选的默认工具为 11 项（见下表）。完整目录、mise/brew 映射与中文简述见 [`docs/install.md`](docs/install.md) §1。
+
 ## 默认 shell
 
 运行时会询问选择（非交互环境默认 fish）：
@@ -65,25 +75,31 @@ bash bootup.sh --skip-font                # 不装字体
 bash bootup.sh --skip-shell               # 不改 shell 配置
 bash bootup.sh --install-brew             # macOS: brew 缺失时执行官方安装脚本
 bash bootup.sh --package-manager brew|mise # 覆盖自动选择的包管理器
+bash bootup.sh --tools neovim,fish,obs   # 指定工具 id（逗号分隔）
+bash bootup.sh --all-tools               # 选择全部工具
+bash bootup.sh --no-tools                # 不安装任何工具
 bash bootup.sh --completion fish|zsh|bash # 生成补全脚本
 bash bootup.sh --version                  # 版本与项目信息
 bash bootup.sh --help                     # 完整帮助
 ```
 
-环境变量：`BOOTUP_SHELL`（指定 shell）、`BOOTUP_HOME`（自举目录）、`BOOTUP_REPO`（覆盖自举源）、`BOOTUP_PKG`（`brew` / `mise`）。
+环境变量：`BOOTUP_SHELL`（指定 shell）、`BOOTUP_HOME`（自举目录）、`BOOTUP_REPO`（覆盖自举源）、`BOOTUP_PKG`（`brew` / `mise`）、`BOOTUP_TOOLS`（工具 id，逗号分隔）。命令行工具参数优先于 `BOOTUP_TOOLS`。
 
 ## macOS 说明
 
 - 自动探测 `brew`、`/opt/homebrew/bin/brew`（Apple Silicon）、`/usr/local/bin/brew`（Intel）；找到后注入当前 PATH，不改动系统配置文件。
 - **brew 缺失时默认只提示并跳过工具安装**，不会自作主张安装 Homebrew；需要时显式加 `--install-brew`（非交互执行官方脚本）。
-- 工具映射：`neovim starship gh btop zoxide tree-sitter-cli lazygit ripgrep fd fastfetch fish`，以及 `anomalyco/tap/opencode-v2`（opencode 走官方 tap，brew 会自动添加）。注意 `tree-sitter` 在 Homebrew 里是**库**，CLI 要用 `tree-sitter-cli`。
-- 已存在的工具按二进制名检测并跳过，不会重复安装。
+- 工具映射集中在 `bootup.sh` 的 `CATALOG`，macOS 用 brew 目标安装；GUI cask 仅在 macOS 可选，Linux 上告警跳过；无 mise spec 的工具同样在 Linux 告警跳过。
+- **不单独安装 tree-sitter CLI**：Homebrew 的 `tree-sitter` 是库 formula，neovim 会把它作为依赖装上，LazyVim 无需 CLI；`--doctor` 也不检查它。
+- 已存在的工具按二进制名（cask 用 `brew list --cask`）检测并跳过，不会重复安装。
 - 字体安装到 `~/Library/Fonts`，macOS 无需刷新字体缓存。
 - `--doctor` 在 macOS 上检查 brew 与工具、fish 的 `00-brew.fish`、字体目录、登录 shell（用 `dscl` 替代 Linux 的 `getent`）。
 
-## 默认安装的工具
+## 预选的核心工具
 
-neovim · starship · gh · btop · zoxide · tree-sitter · lazygit · ripgrep · fd · fastfetch · fish · opencode
+neovim · starship · gh · btop · zoxide · lazygit · ripgrep · fd · fastfetch · fish · opencode
+
+其余可选工具（bat / fzf / hugo / yazi / ffmpeg / GUI cask 等）见 [`docs/install.md`](docs/install.md) §1 的完整目录。
 
 ## Release 打包
 
@@ -106,7 +122,7 @@ curl -fsSL https://gitee.com/tao2333/bootup/releases/download/shell-latest/resou
 
 ## 版本
 
-版本号是 `bootup.sh` 顶部的 `BOOTUP_VERSION`（当前 `0.2.0`），用 `--version` 查看。
+版本号是 `bootup.sh` 顶部的 `BOOTUP_VERSION`（当前 `0.3.0`），用 `--version` 查看。
 发布时手动按语义化版本递增：修复用 `0.1.x`，新功能用 `0.x.0`。
 脚本每天最多检查一次远端同名分支的版本号并提示更新。
 

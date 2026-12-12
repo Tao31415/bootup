@@ -1,6 +1,6 @@
 # bootup 设计文档
 
-> 状态：v7 · 2026-12-06
+> 状态：v8 · 2026-12-12
 > 目标设备：macOS ARM / Ubuntu 桌面 / Ubuntu WSL2 / Fedora 桌面 / Fedora WSL2
 > 使用说明见 [README](../README.md)，工具安装细节见 [install.md](install.md)。
 
@@ -51,7 +51,6 @@ uname -m          # x86_64 | aarch64
 | neovim | `0.9.5-6ubuntu2`（低于 LazyVim 要求的 0.11.2） | 0.12.6 | brew 0.12.7 | 24.04 必须走 tarball |
 | starship | 无此包 | 主仓库无包（需 COPR） | brew 1.27.0 | 三平台三种分支 |
 | lazygit | 无此包 | 有 | brew 0.67.0 | 24.04 必须走 Release |
-| tree-sitter | `0.20.8-5` 偏旧 | 有 | brew 0.27.2 | apt 包名是 `tree-sitter-cli` |
 | gh | universe `2.45.0`（落后约 2 年） | 2.104.0 | brew 2.106.1 | 建议官方 repo / binary |
 
 若按发行版包管理器逐平台分支，需要维护 tarball / COPR / vendor repo / install.sh 多套特判。改为全部走 mise 后，这些分支整体消失，且所有平台解析到同一上游版本，"全平台同版本"成为不变量。
@@ -67,7 +66,6 @@ uname -m          # x86_64 | aarch64
 | gh | 可用 | `github:cli/cli` | 2.106.1 |
 | btop | 可用 | `github:aristocratos/btop` | 1.4.8 |
 | zoxide | 可用 | `github:ajeetdsouza/zoxide` | 0.11.0 |
-| tree-sitter | 可用 | `github:tree-sitter/tree-sitter` | 0.27.2 |
 | lazygit | 可用 | `github:jesseduffield/lazygit` | 0.67.0 |
 | ripgrep | 可用 | `github:BurntSushi/ripgrep` | 16.0.0 |
 | fd | 可用 | `github:sharkdp/fd` | 10.5.2 |
@@ -113,20 +111,19 @@ macOS 的 `/bin/bash` 是 3.2.57：不支持关联数组、`${v^^}` 大小写转
 |---|---|---|---|---|
 | fd | `fd-find`（二进制 `fdfind`） | `fd-find`（二进制 `fd`） | `fd` | Ubuntu 需 alias / 软链 |
 | bat | `batcat` | `bat` | `bat` | 同上 |
-| tree-sitter | `tree-sitter-cli` | `tree-sitter-cli` | `tree-sitter` | LazyVim 需要 |
 
 ## 4. 实测记录
 
 ### 4.1 macOS ARM（27.0.1，Homebrew 7.0.19）
 
-- brew 候选：neovim 0.12.7 / starship 1.27.0 / fish 4.9.3 / gh 2.106.1 / btop 1.4.8 / zoxide 0.11.0 / tree-sitter 0.27.2 / lazygit 0.67.0 / ripgrep 16.0.0 / fd 10.5.2。
+- brew 候选：neovim 0.12.7 / starship 1.27.0 / fish 4.9.3 / gh 2.106.1 / btop 1.4.8 / zoxide 0.11.0 / lazygit 0.67.0 / ripgrep 16.0.0 / fd 10.5.2。tree-sitter 库由 neovim 依赖带入，不单独装 CLI。
 - 系统**没有** `/usr/bin/fish`（旧版 macOS 曾自带 3.7.1），fish 必须由 brew 或 mise 提供。
 - `sort -V` 可用；bash 3.2.57；BSD awk 版本比较 9/9 正确。
 - `/etc` 不可写、`sudo -n` 不可用 —— 写 `/etc/shells`、`chsh` 这类步骤会提示输入密码。
 
 ### 4.2 Ubuntu 24.04 WSL2（24.04.4，kernel 6.18.33.2-microsoft）
 
-- apt 候选：neovim `0.9.5-6ubuntu2`（不满足 0.11.2）、starship `NOT_FOUND`、lazygit `NOT_FOUND`、fish 3.7.0、gh 2.45.0、tree-sitter-cli 0.20.8、ripgrep 14.1.0、fd-find 9.0.0（二进制 `fdfind`）→ 印证 §2.1。
+- apt 候选：neovim `0.9.5-6ubuntu2`（不满足 0.11.2）、starship `NOT_FOUND`、lazygit `NOT_FOUND`、fish 3.7.0、gh 2.45.0、ripgrep 14.1.0、fd-find 9.0.0（二进制 `fdfind`）→ 印证 §2.1。
 - universe 已启用；`/bin/sh` 指向 dash；bash 5.2。
 - `sudo -n` 可用、`/etc` 可写，可非交互 sudo。
 - WSL 专项：`systemctl is-system-running` 可能输出 `starting`（启动中，不是 systemd 缺失）；`chsh` 只改 Linux 侧登录 shell。
@@ -159,10 +156,18 @@ macOS 的 `/bin/bash` 是 3.2.57：不支持关联数组、`${v^^}` 大小写转
 
 新增工具：
 
-1. 在 `bootup.sh` 的 `TOOLS` 追加一行 `spec|bin`；spec 优先用 mise 短名，短名有坑时用 `aqua:` / `github:` 前缀。
-2. 验证：`mise use -g <spec>` 成功，且 `mise exec -- <bin> --version` 通过。
+1. 在 `bootup.sh` 的 `CATALOG` 追加一行 `id|简述|mise spec|brew 目标|bin|平台|默认`（唯一真相源；`-` 表示无对应项）。
+2. 验证：`mise use -g <spec>` 与 `brew install <target>` 均成功；无对应后端时填 `-`，该平台会告警跳过。
 3. 需要激活片段 → 在 `resources/fish/conf.d/` 增加 `<tool>.fish`，并同步更新 zsh / bash 分支。
-4. 同步更新 README 的工具清单与 `docs/install.md`。
+4. 同步更新 `docs/install.md` §1 目录表（简述需联网查证官方来源）。
+
+工具选择约定：
+
+- 启动时先多选工具再选 shell；预选 `默认=1` 的 11 项。
+- `fzf --multi` 可用时用 `start:` 绑定真实预勾选；否则退回编号输入（空格/逗号、`1-3` 范围、`all` / `none`、空回车=默认）。
+- 非交互（`curl | bash`、CI、`--dry-run`）不弹窗，用默认集；`--tools` / `--all-tools` / `--no-tools` 与 `BOOTUP_TOOLS` 可显式控制，命令行优先。
+- GUI cask 仅 macOS 可选；无 mise spec 的 CLI 在 Linux 告警跳过，均不造成硬失败。
+- `--doctor` 只检查默认 11 项，保持只读；不检查 tree-sitter CLI（由 neovim 依赖提供库）。
 
 新增默认 shell：在 `select_shell` 加分支、配置写入 `case` 加分支、`--completion` 输出补全，并更新 README。
 
