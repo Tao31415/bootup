@@ -52,6 +52,7 @@ assert_contains int_platform_linux "$ASSERT_LAST_OUT" 'pkg=mise'
 run_case int_dryrun_default 0 --dry-run --skip-shell --skip-font
 assert_contains int_dryrun_default "$ASSERT_LAST_OUT" '已选工具: neovim'
 assert_contains int_dryrun_default "$ASSERT_LAST_OUT" '[dry-run]'
+assert_not_contains int_dryrun_default "$ASSERT_LAST_OUT" 'mirrors.ustc.edu.cn'
 
 run_case int_dryrun_no_tools 0 --dry-run --no-tools --skip-shell --skip-font
 assert_contains int_dryrun_no_tools "$ASSERT_LAST_OUT" '跳过工具安装'
@@ -120,5 +121,30 @@ if command -v mise >/dev/null 2>&1; then
 else
     skip int_mise_doctor 'mise not installed in image'
 fi
+
+# 系统工具链与可选 USTC 镜像（全部 dry-run，不写 /etc）
+run_case int_toolchain_dry_run 0 --dry-run --no-tools --skip-shell --skip-font
+assert_contains int_toolchain_dry_run "$ASSERT_LAST_OUT" '检查系统工具链'
+
+run_case int_ustc_dry_run_flag 0 --dry-run --no-tools --skip-shell --skip-font --use-ustc-mirror
+assert_contains int_ustc_dry_run_flag "$ASSERT_LAST_OUT" 'USTC 镜像（实验性）'
+case "${BOOTUP_TEST_IMAGE:-}" in
+    fedora*)
+        assert_contains int_ustc_dry_run_flag "$ASSERT_LAST_OUT" '99-ustc.repo' ;;
+    *)
+        assert_contains int_ustc_dry_run_flag "$ASSERT_LAST_OUT" '重写 apt 源为 USTC' ;;
+esac
+
+mark_case int_ustc_dry_run_env
+assert_group int_ustc_dry_run_env
+BOOTUP_USE_USTC_MIRROR=1 capture /bin/bash "$BOOTUP" --dry-run --no-tools --skip-shell --skip-font
+assert_true int_ustc_dry_run_env "$RC"
+assert_contains int_ustc_dry_run_env "$ASSERT_LAST_OUT" 'USTC 镜像（实验性）'
+
+mark_case int_ustc_doctor_readonly
+assert_group int_ustc_doctor_readonly
+BOOTUP_USE_USTC_MIRROR=1 capture /bin/bash "$BOOTUP" --doctor
+assert_contains int_ustc_doctor_readonly "$ASSERT_LAST_OUT" 'USTC 镜像只读状态'
+assert_not_contains int_ustc_doctor_readonly "$ASSERT_LAST_OUT" '重写 apt 源为 USTC'
 
 assert_summary

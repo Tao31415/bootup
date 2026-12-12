@@ -1,5 +1,5 @@
 # 估算 bootup.sh 的“可执行行”分母：排除空行、注释、heredoc 内容、纯语法行与数据段。
-# 用法：awk -v DATA_START=37 -v DATA_END=82 -f classify.awk bootup.sh > executable_lines.txt
+# 用法：awk -v DATA_START=38 -v DATA_END=83 -f classify.awk bootup.sh > executable_lines.txt
 BEGIN { in_heredoc = 0 }
 
 {

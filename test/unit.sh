@@ -163,4 +163,48 @@ helper_case unit_completion_functions \
 _bootup_completion() {
 2'
 
+helper_case unit_ustc_detect_ubuntu \
+    'printf "ID=ubuntu\nVERSION_ID=\"24.04\"\nVERSION_CODENAME=noble\n" > "$TMP/osr-ubuntu"; detect_distro "$TMP/osr-ubuntu"' \
+    'ubuntu|24.04|noble'
+helper_case unit_ustc_detect_fedora \
+    'printf "ID=fedora\nVERSION_ID=45\n" > "$TMP/osr-fedora"; detect_distro "$TMP/osr-fedora"' \
+    'fedora|45|'
+helper_case unit_ustc_mirror_status \
+    'rm -rf "$TMP/mroot"; mkdir -p "$TMP/mroot/etc/apt/sources.list.d" "$TMP/mroot/etc/dnf/repos.override.d"; printf "URIs: https://mirrors.ustc.edu.cn/ubuntu\n" > "$TMP/mroot/etc/apt/sources.list.d/ubuntu.sources"; : > "$TMP/mroot/etc/dnf/repos.override.d/99-ustc.repo"; mirror_status "$TMP/mroot"' \
+    'apt|ustc
+dnf|ustc'
+helper_case unit_ustc_apt_dry_run_no_write \
+    'rm -rf "$TMP/fr"; mkdir -p "$TMP/fr/etc/apt"; printf "deb http://archive.ubuntu.com/ubuntu/ noble main\n" > "$TMP/fr/etc/apt/sources.list"; before=$(cat "$TMP/fr/etc/apt/sources.list"); DRY_RUN=1; out=$(ustc_apt_rewrite "$TMP/fr"); after=$(cat "$TMP/fr/etc/apt/sources.list"); case "$out" in *"[dry-run]"*) if [ "$before" = "$after" ]; then printf ok; else printf changed; fi ;; *) printf no-marker ;; esac' \
+    'ok'
+helper_case unit_ustc_apt_rewrite_and_backup \
+    'rm -rf "$TMP/fr2"; mkdir -p "$TMP/fr2/etc/apt"; printf "deb http://archive.ubuntu.com/ubuntu/ noble main\n" > "$TMP/fr2/etc/apt/sources.list"; sudo_run() { "$@"; }; ustc_apt_rewrite "$TMP/fr2" >/dev/null; printf "%s|%s" "$(grep -c "mirrors.ustc.edu.cn" "$TMP/fr2/etc/apt/sources.list")" "$(ls "$TMP/fr2/etc/apt"/sources.list.bak.* 2>/dev/null | wc -l | tr -d " ")"' \
+    '1|1'
+helper_case unit_ustc_apt_security_untouched \
+    'rm -rf "$TMP/fr4"; mkdir -p "$TMP/fr4/etc/apt"; printf "deb http://archive.ubuntu.com/ubuntu/ noble main\ndeb http://security.ubuntu.com/ubuntu/ noble-security main\n" > "$TMP/fr4/etc/apt/sources.list"; sudo_run() { "$@"; }; ustc_apt_rewrite "$TMP/fr4" >/dev/null; grep -c "security.ubuntu.com" "$TMP/fr4/etc/apt/sources.list"' \
+    '1'
+helper_case unit_ustc_apt_deb822 \
+    'rm -rf "$TMP/fr3"; mkdir -p "$TMP/fr3/etc/apt/sources.list.d"; printf "URIs: http://archive.ubuntu.com/ubuntu\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n" > "$TMP/fr3/etc/apt/sources.list.d/ubuntu.sources"; sudo_run() { "$@"; }; ustc_apt_rewrite "$TMP/fr3" >/dev/null; printf "%s|%s" "$(grep -c "URIs: https://mirrors.ustc.edu.cn/ubuntu" "$TMP/fr3/etc/apt/sources.list.d/ubuntu.sources")" "$(grep -c "Signed-By:" "$TMP/fr3/etc/apt/sources.list.d/ubuntu.sources")"' \
+    '1|1'
+helper_case unit_ustc_apt_idempotent \
+    'rm -rf "$TMP/fr5"; mkdir -p "$TMP/fr5/etc/apt"; printf "deb http://archive.ubuntu.com/ubuntu/ noble main\n" > "$TMP/fr5/etc/apt/sources.list"; sudo_run() { "$@"; }; ustc_apt_rewrite "$TMP/fr5" >/dev/null; ustc_apt_rewrite "$TMP/fr5" >/dev/null; ls "$TMP/fr5/etc/apt"/sources.list.bak.* 2>/dev/null | wc -l | tr -d " "' \
+    '1'
+helper_case unit_ustc_dnf_exact \
+    'rm -rf "$TMP/dr"; mkdir -p "$TMP/dr/etc/dnf/repos.override.d"; sudo_run() { "$@"; }; ustc_dnf_override "$TMP/dr" >/dev/null; printf "%s" "$(cat "$TMP/dr/etc/dnf/repos.override.d/99-ustc.repo")"' \
+    '[fedora]
+baseurl=https://mirrors.ustc.edu.cn/fedora/releases/$releasever/Everything/$basearch/os/
+metalink=
+
+[updates]
+baseurl=https://mirrors.ustc.edu.cn/fedora/updates/$releasever/Everything/$basearch/
+metalink='
+helper_case unit_ustc_dnf_literal_vars \
+    'rm -rf "$TMP/dr2"; mkdir -p "$TMP/dr2/etc/dnf/repos.override.d"; sudo_run() { "$@"; }; ustc_dnf_override "$TMP/dr2" >/dev/null; f="$TMP/dr2/etc/dnf/repos.override.d/99-ustc.repo"; printf "%s|%s" "$(grep -c -F "\$releasever" "$f")" "$(grep -c -F "\$basearch" "$f")"' \
+    '2|2'
+helper_case unit_ustc_dnf_idempotent \
+    'rm -rf "$TMP/dr3"; mkdir -p "$TMP/dr3/etc/dnf/repos.override.d"; sudo_run() { "$@"; }; ustc_dnf_override "$TMP/dr3" >/dev/null; ustc_dnf_override "$TMP/dr3" >/dev/null; ls "$TMP/dr3/etc/dnf/repos.override.d"/99-ustc.repo.bak.* 2>/dev/null | wc -l | tr -d " "' \
+    '0'
+helper_case unit_ustc_flag_surfaces \
+    'printf "%s|%s|%s" "$(usage | grep -c -- "--use-ustc-mirror")" "$(COMPLETION_SHELL=zsh; print_completion | grep -c "use-ustc-mirror")" "$(COMPLETION_SHELL=bash; print_completion | grep -c "use-ustc-mirror")"' \
+    '1|1|1'
+
 assert_summary

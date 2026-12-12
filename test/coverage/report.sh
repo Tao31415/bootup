@@ -13,7 +13,7 @@ missing="$COV_DIR/missing_lines.txt"
 cases_seen="$COV_DIR/cases.uniq.txt"
 cases_missing="$COV_DIR/cases.missing.txt"
 
-awk -v DATA_START=37 -v DATA_END=82 -f "$ROOT/test/coverage/classify.awk" "$BOOTUP" | sort -n -u > "$exec_lines"
+awk -v DATA_START=38 -v DATA_END=83 -f "$ROOT/test/coverage/classify.awk" "$BOOTUP" | sort -n -u > "$exec_lines"
 
 : > "$COV_DIR/all_hits.raw"
 for tf in "$COV_DIR"/traces/*.trace; do

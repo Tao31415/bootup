@@ -28,7 +28,9 @@ uname -m          # x86_64 | aarch64
 ## 1. 设计原则
 
 - **一条命令**：`curl … | bash` 从裸机到可用开发环境。默认分支 `shell-only` 为纯 Shell 实现；`main` 分支保留为未来 Go CLI 的备份。
-- **包管理交给 mise**：脚本不直接用 apt/dnf 安装工具；包管理器只用于补 bootup 自身的前置依赖（curl / unzip / ca-certificates / passwd / diffutils）。
+- **包管理交给 mise，系统工具链交给系统**：mise 只管 `CATALOG` 里的自包含工具；编译器、libc 头文件、git/curl 这类与系统库/证书链耦合的工具必须由 apt/dnf 或 Xcode CLT 提供，不用 mise 假装管理。
+- **最小系统工具链必选**：curl/unzip/tar/git/make + 任一 C 编译器；Linux 缺失时补装（Ubuntu `build-essential`，Fedora `@c-development`），macOS 只检测 CLT 并提示。
+- **可选镜像加速**：`--use-ustc-mirror` 默认关闭；Ubuntu 不替换 security 源，Fedora 用 dnf 覆写文件而非 config-manager。
 - **不依赖 git**：resources 自举走 Release 资源包或仓库 archive tarball；LazyVim starter 也走 tarball。
 - **脚本负责配置**：Nerd Font、所选 shell 的初始化配置、默认 shell（chsh）、LazyVim starter。
 - **幂等 + 可预览**：`--dry-run` 打印全部动作，`--doctor` 只读自检；配置文件写入前自动备份。
@@ -39,7 +41,7 @@ uname -m          # x86_64 | aarch64
 | 组件 | 职责 |
 |---|---|
 | mise | 工具二进制的获取、版本解析（`mise use -g <spec>`）与 PATH 管理 |
-| bootup.sh | 前置依赖、mise 安装、字体、shell 初始化配置、默认 shell、LazyVim starter |
+| bootup.sh | 系统工具链前置、可选镜像切换、mise/brew 安装、字体、shell 初始化配置、默认 shell、LazyVim starter |
 | resources/ | fish / starship 配置文件、FiraCode Nerd Font（随 Release 分发） |
 
 ## 2. 为什么全量走 mise
@@ -149,8 +151,12 @@ macOS 的 `/bin/bash` 是 3.2.57：不支持关联数组、`${v^^}` 大小写转
 | 8 | macOS 无系统 fish | 由 mise（aqua）提供，不要假设 `/usr/bin/fish` |
 | 9 | WSL2 的 `chsh` 只改 Linux 侧 | Windows Terminal / Windows 侧默认 shell 需另配 |
 | 10 | macOS 文件系统大小写不敏感 | dotfiles 路径统一小写 |
-| 11 | LazyVim 首次启动需要 git ≥ 2.19（lazy.nvim partial clone）与 C 编译器 | bootup 不安装 git；新机器首次启动 nvim 前需自备 git |
+| 11 | LazyVim 首次启动需要 git ≥ 2.19（lazy.nvim partial clone）与 C 编译器 | 系统工具链阶段已保证；macOS 由 CLT 提供 |
 | 12 | Ubuntu 手工安装时 fd 二进制叫 `fdfind`、bat 叫 `batcat` | alias 或软链 |
+| 13 | Fedora 的 `Development Tools` 组不含编译器，且 dnf5 已删除 `groupinstall` | 用 `dnf install @c-development`（组 ID，不是显示名） |
+| 14 | mise 无 gcc/make/git/curl/zip/clangd 短名；cmake 才有 aqua 后端 | 系统级工具走 apt/dnf/CLT，只有 cmake 交给 mise |
+| 15 | 替换 Ubuntu security 源会因镜像同步延迟影响安全更新 | `--use-ustc-mirror` 只替换 archive/ports/debian，security 保持官方 |
+| 16 | dnf 覆写文件里 `$releasever`/`$basearch` 若被 shell 展开会失效 | 用单引号写入，测试用 `grep -F` 断言字面量 |
 
 ## 6. 扩展约定
 
@@ -167,7 +173,8 @@ macOS 的 `/bin/bash` 是 3.2.57：不支持关联数组、`${v^^}` 大小写转
 - `fzf --multi` 可用时用 `start:` 绑定真实预勾选；否则退回编号输入（空格/逗号、`1-3` 范围、`all` / `none`、空回车=默认）。
 - 非交互（`curl | bash`、CI、`--dry-run`）不弹窗，用默认集；`--tools` / `--all-tools` / `--no-tools` 与 `BOOTUP_TOOLS` 可显式控制，命令行优先。
 - 平台值 `mac`（仅 macOS 的 CLI）与 `cask`（仅 macOS 的 GUI）在 Linux 告警跳过；无 mise spec 的 CLI 同样跳过，均不造成硬失败。
-- `--doctor` 只检查各平台的默认项，保持只读；不检查 tree-sitter CLI（由 neovim 依赖提供库）。
+- `--doctor` 只检查各平台的默认项与系统工具链（C 编译器/make/git、macOS CLT），保持只读；不检查 tree-sitter CLI（由 neovim 依赖提供库）。
+- 执行顺序：平台探测 →（可选 USTC 镜像）→ 系统工具链前置 → 依赖安装 / git → mise/brew → 工具安装 → 字体 / shell 配置 → LazyVim。`--use-ustc-mirror` 与 `BOOTUP_USE_USTC_MIRROR=1` 默认关闭、仅 Linux，dry-run 零写入。
 
 新增默认 shell：在 `select_shell` 加分支、配置写入 `case` 加分支、`--completion` 输出补全，并更新 README。
 

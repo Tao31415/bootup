@@ -78,12 +78,20 @@ bash bootup.sh --package-manager brew|mise # 覆盖自动选择的包管理器
 bash bootup.sh --tools neovim,fish,obs   # 指定工具 id（逗号分隔）
 bash bootup.sh --all-tools               # 选择全部工具
 bash bootup.sh --no-tools                # 不安装任何工具
+bash bootup.sh --use-ustc-mirror         # Linux: apt/dnf 源切到 USTC（实验性，默认关闭）
 bash bootup.sh --completion fish|zsh|bash # 生成补全脚本
 bash bootup.sh --version                  # 版本与项目信息
 bash bootup.sh --help                     # 完整帮助
 ```
 
-环境变量：`BOOTUP_SHELL`（指定 shell）、`BOOTUP_HOME`（自举目录）、`BOOTUP_REPO`（覆盖自举源）、`BOOTUP_PKG`（`brew` / `mise`）、`BOOTUP_TOOLS`（工具 id，逗号分隔）。命令行工具参数优先于 `BOOTUP_TOOLS`。
+环境变量：`BOOTUP_SHELL`（指定 shell）、`BOOTUP_HOME`（自举目录）、`BOOTUP_REPO`（覆盖自举源）、`BOOTUP_PKG`（`brew` / `mise`）、`BOOTUP_TOOLS`（工具 id，逗号分隔）、`BOOTUP_USE_USTC_MIRROR=1`（开启 USTC 镜像切换）。命令行工具参数优先于对应的环境变量。
+
+## 系统工具链与镜像源
+
+- **最小系统工具链是必选前置**：`curl`、`unzip`、`tar`、`git`、`make` 与任一 C 编译器（`cc`/`gcc`/`clang`）。已存在则跳过；Linux 缺失时用系统包管理器补装：Ubuntu 装 `build-essential`，Fedora 用 dnf5 的 `dnf install @c-development`（不是 `groupinstall "Development Tools"`）。
+- macOS 只检测 Xcode CLT（`xcode-select -p`）；缺失时提示先运行 `xcode-select --install`，不会自动弹窗或跑 `softwareupdate`。CLT 提供 clang/make/git/旧版 clangd；`cmake`、真 GNU gcc/g++、新版 clangd 不在其中，保持可选。
+- `--use-ustc-mirror`（实验性，默认关闭，仅 Linux）：Ubuntu 把 `archive.ubuntu.com` / `ports.ubuntu.com` / `deb.debian.org` 换成 HTTPS USTC，**security 源保持官方**；Fedora 写 `/etc/dnf/repos.override.d/99-ustc.repo`。覆盖前备份 `.bak.<时间戳>`，已有 USTC 源则幂等跳过。`--dry-run` 只打印、不写文件。
+- 职责边界：编译器、libc 头文件、git/curl 必须与系统库对齐，**不交给 mise/brew**；mise 只管 `CATALOG` 里那些自包含工具（其中只有 `cmake` 适合 mise）。
 
 ## macOS 说明
 
@@ -100,7 +108,7 @@ bash bootup.sh --help                     # 完整帮助
 neovim · starship · gh · btop · zoxide · fd · fastfetch · fish · git · fzf · tailscale · mole
 
 其中 `mole` 是 macOS 专用的硬盘清理/卸载工具，Linux 上会告警跳过；其余 11 项两端通用。
-`git` 在 macOS 由 brew 安装，Linux 因 mise 无对应后端改由系统包管理器（apt/dnf）补装 —— 它也是 LazyVim 的前置依赖。
+`git` 由前置工具链阶段保证（macOS 来自 CLT / brew，Linux 来自 apt/dnf）—— 它也是 LazyVim 的前置依赖。
 `lazygit` / `ripgrep` / `opencode` 已移到可选列表。完整目录见 [`docs/install.md`](docs/install.md) §1。
 
 ## Release 打包

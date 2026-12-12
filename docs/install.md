@@ -120,7 +120,7 @@
 
 - 优先 `mise use -g fastfetch`；本文不展开手动渠道
 
-**无需额外配置步骤**（二进制落到 PATH 即可）：git / gh / btop / lazygit / opencode / ripgrep / fd / fastfetch。git 在 Linux 无 mise 后端，由前置步骤用 apt/dnf 补装。
+**无需额外配置步骤**（二进制落到 PATH 即可）：git / gh / btop / lazygit / opencode / ripgrep / fd / fastfetch。git 由系统工具链阶段保证（Linux 用 apt/dnf，macOS 用 CLT/brew），不走 mise。
 **需要写 shell 配置**：starship / zoxide / mise / fish / neovim。
 
 ## 3. 脚本写入的配置
@@ -134,14 +134,21 @@
 | 字体 | Linux `~/.local/share/fonts`；macOS `~/Library/Fonts` | FiraCode Nerd Font（resources/FiraCode.zip），装后 `fc-cache` |
 | LazyVim | `~/.config/nvim` | starter tarball 解压；已有配置先备份为 `nvim.bak.<时间戳>` |
 | 状态 | `~/.local/state/bootup/` | 首次运行标记、每日更新检查时间戳 |
+| apt 镜像源（可选） | `/etc/apt/sources.list`、`/etc/apt/sources.list.d/*.list` / `*.sources` | `--use-ustc-mirror` 时把 archive/ports/debian 主机换成 HTTPS USTC；security 源保持官方；备份 `.bak.<时间戳>` |
+| dnf 镜像源（可选） | `/etc/dnf/repos.override.d/99-ustc.repo` | `--use-ustc-mirror` 时写 fedora/updates 的 USTC baseurl 并清空 metalink，`$releasever`/`$basearch` 保持字面量 |
 
-所有写入经 `install_file`：内容相同则跳过，不同则先备份为 `.bak.<时间戳>`。
+所有写入经 `install_file`（镜像源因需 sudo 改用 `sudo_run cp`）：内容相同则跳过，不同则先备份为 `.bak.<时间戳>`。
+
+## 3.1 系统工具链前置
+
+最小必选前置：`curl` / `unzip` / `tar` / `git` / `make` + 任一 C 编译器。Linux 缺失时 Ubuntu 安装 `build-essential`，Fedora 用 dnf5 安装 `@c-development`；macOS 只检测 Xcode CLT，缺失时提示手动运行 `xcode-select --install`。CLT 自带 clang/make/git/旧版 clangd，cmake 与真 GNU gcc/g++ 需 brew 可选安装。
 
 ## 4. LazyVim 前置
 
 - neovim ≥ 0.11.2（mise 保证）
-- git ≥ 2.19：lazy.nvim 用 partial clone 拉取插件；**bootup 不安装 git**，新机器首次启动 nvim 前需自备
-- C 编译器：编译 treesitter parser
+- git ≥ 2.19：lazy.nvim 用 partial clone 拉取插件；bootup 的系统工具链阶段已保证
+- C 编译器：编译 treesitter parser；macOS 由 Xcode CLT 的 clang 提供，Linux 由 build-essential/@c-development 提供
+- clangd：C/C++ 的 LSP（不是编译器），使用系统/CLT 自带版本；编译 parser 靠 C 编译器，不依赖 clangd
 - tree-sitter 库：由 neovim 的 brew / mise 依赖带入，无需单独安装 CLI
 - ripgrep / fd / curl / unzip：脚本已通过包管理器与前置依赖提供
 - lazygit：可选，默认不选

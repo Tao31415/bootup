@@ -15,11 +15,12 @@
 #   bash bootup.sh --tools id,id,...        # 指定要安装的工具（逗号分隔的 id）
 #   bash bootup.sh --all-tools              # 安装清单里的全部工具
 #   bash bootup.sh --no-tools               # 不安装任何工具
+#   bash bootup.sh --use-ustc-mirror        # Linux: apt/dnf 源切到 USTC（实验性，默认关闭）
 #   bash bootup.sh --doctor                 # 只读自检，报告环境状态
 #   bash bootup.sh --completion fish|zsh|bash  # 输出 shell 补全脚本
 #   bash bootup.sh --version | --about      # 版本与项目信息
 #
-# 也可用环境变量 BOOTUP_SHELL 指定 shell、BOOTUP_TOOLS 指定工具（优先级低于命令行参数）。
+# 也可用环境变量 BOOTUP_SHELL 指定 shell、BOOTUP_TOOLS 指定工具、BOOTUP_USE_USTC_MIRROR=1 开启镜像切换。
 # 兼容 macOS 自带 bash 3.2：不用关联数组 / ${v^^} / mapfile。
 set -euo pipefail
 
@@ -170,6 +171,11 @@ SHELL_OPT=""
 MODE="run"        # run | doctor
 COMPLETION_SHELL=""
 EASTER_EGG=0
+USE_USTC=0
+APT_MIRROR_CHANGED=0
+if [ "${BOOTUP_USE_USTC_MIRROR:-0}" = 1 ]; then USE_USTC=1; fi
+CLT_OK=0
+TOOLCHAIN_SKIP=0
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -178,6 +184,7 @@ while [ "$#" -gt 0 ]; do
         --skip-font)   SKIP_FONT=1 ;;
         --skip-shell)  SKIP_SHELL=1 ;;
         --install-brew) INSTALL_BREW=1 ;;
+        --use-ustc-mirror) USE_USTC=1 ;;
         --tools)
             shift
             TOOLS_OPT="${1:-}"
@@ -262,6 +269,7 @@ bootup.sh —— 简化版引导脚本（纯 Shell）
   bash bootup.sh --tools id,id,...           # 指定工具 id（逗号分隔）
   bash bootup.sh --all-tools                 # 选择全部工具
   bash bootup.sh --no-tools                  # 不安装任何工具
+  bash bootup.sh --use-ustc-mirror           # Linux: apt/dnf 源切到 USTC（实验性，默认关闭）
   bash bootup.sh --doctor                    # 只读自检，报告环境状态
   bash bootup.sh --completion fish|zsh|bash  # 输出 shell 补全脚本
   bash bootup.sh --version | --about         # 版本与项目信息
@@ -272,6 +280,7 @@ bootup.sh —— 简化版引导脚本（纯 Shell）
   BOOTUP_HOME   自举时仓库落地目录（默认 ~/.local/share/bootup）
   BOOTUP_PKG    覆盖包管理器（brew|mise，优先级低于 --package-manager）
   BOOTUP_TOOLS  指定工具 id（逗号分隔，优先级低于 --tools/--all-tools/--no-tools）
+  BOOTUP_USE_USTC_MIRROR  设为 1 启用 apt/dnf 的 USTC 镜像切换（实验性，仅 Linux）
 
 Repo:    $BOOTUP_REPO
 Issues:  $BOOTUP_ISSUES
@@ -296,6 +305,7 @@ complete -c bootup -l config-only -d '跳过工具安装'
 complete -c bootup -l skip-font -d '不安装 Nerd Font'
 complete -c bootup -l skip-shell -d '不改默认 shell'
 complete -c bootup -l install-brew -d 'macOS: 未安装 brew 时执行官方安装脚本'
+complete -c bootup -l use-ustc-mirror -d 'Linux: apt/dnf 源切到 USTC（实验性）'
 complete -c bootup -l package-manager -r -a 'brew mise' -d '覆盖包管理器'
 complete -c bootup -l tools -r -d '指定工具 id（逗号分隔）'
 complete -c bootup -l all-tools -d '选择全部工具'
@@ -315,6 +325,7 @@ _arguments \
   '--skip-font[不安装 Nerd Font]' \
   '--skip-shell[不改默认 shell]' \
   '--install-brew[macOS: 未安装 brew 时执行官方安装脚本]' \
+  '--use-ustc-mirror[Linux: apt/dnf 源切到 USTC（实验性）]' \
   '--package-manager=[覆盖包管理器]:pkg:(brew mise)' \
   '--tools=[指定工具 id（逗号分隔）]:ids:' \
   '--all-tools[选择全部工具]' \
@@ -329,7 +340,7 @@ EOF
             cat <<'EOF'
 _bootup_completion() {
   local cur="${COMP_WORDS[COMP_CWORD]}"
-  COMPREPLY=( $(compgen -W '--dry-run --config-only --skip-font --skip-shell --install-brew --package-manager --tools --all-tools --no-tools --doctor --version --help --completion --shell' -- "$cur") )
+  COMPREPLY=( $(compgen -W '--dry-run --config-only --skip-font --skip-shell --install-brew --use-ustc-mirror --package-manager --tools --all-tools --no-tools --doctor --version --help --completion --shell' -- "$cur") )
 }
 complete -F _bootup_completion bootup
 EOF
@@ -456,6 +467,178 @@ ensure_source_line() {
     ok "追加: $rcfile"
 }
 
+# ── 系统工具链与可选镜像源 ─────────────────────────────────────
+# 纯读取 /etc/os-release，输出 ID|VERSION_ID|VERSION_CODENAME
+detect_distro() {
+    _osr=${1:-/etc/os-release}
+    _id=""; _vid=""; _cod=""
+    if [ -f "$_osr" ]; then
+        _id=$(sed -n 's/^ID=//p' "$_osr" | head -1 | tr -d '"')
+        _vid=$(sed -n 's/^VERSION_ID=//p' "$_osr" | head -1 | tr -d '"')
+        _cod=$(sed -n 's/^VERSION_CODENAME=//p' "$_osr" | head -1 | tr -d '"')
+    fi
+    printf '%s|%s|%s\n' "$_id" "$_vid" "$_cod"
+}
+
+# macOS：只检测 Xcode CLT，缺失时提示，不自动弹窗或跑 softwareupdate
+check_clt() {
+    if [ "$OS" != macos ]; then return 0; fi
+    _clt=$(xcode-select -p 2>/dev/null || true)
+    if [ -n "$_clt" ] && [ -d "$_clt" ]; then
+        CLT_OK=1
+        ok "Xcode CLT: $_clt"
+        return 0
+    fi
+    CLT_OK=0
+    warn "未检测到 Xcode Command Line Tools，请先运行 xcode-select --install 并在弹窗中完成安装"
+    return 1
+}
+
+# Linux 最小系统工具链：curl/unzip/tar/git/make + 任意 C 编译器
+ensure_toolchain() {
+    if [ "$DRY_RUN" -eq 1 ]; then
+        printf '[dry-run] 检查系统工具链 (curl/unzip/tar/git/make/C 编译器)\n'
+        return 0
+    fi
+    if [ "$OS" = macos ]; then
+        check_clt || true
+        return 0
+    fi
+    _missing=""
+    for b in curl unzip tar git make; do
+        command -v "$b" >/dev/null 2>&1 || _missing="$_missing $b"
+    done
+    _cc=0
+    for c in cc gcc clang; do command -v "$c" >/dev/null 2>&1 && _cc=1; done
+    if [ "$_cc" -eq 0 ]; then _missing="$_missing c-compiler"; fi
+    if [ -z "$_missing" ]; then
+        ok "系统工具链已就绪"
+        return 0
+    fi
+    log "安装系统工具链:$_missing"
+    _distro=$(detect_distro)
+    IFS='|' read -r _id _vid _cod <<EOF
+$_distro
+EOF
+    case "$_id" in
+        ubuntu|debian)
+            sudo_run apt-get update -qq
+            sudo_run apt-get install -y -qq build-essential git curl unzip ca-certificates ;;
+        fedora)
+            sudo_run dnf install -y -q @c-development git curl unzip ca-certificates ;;
+        *)
+            warn "未知发行版 ${_id}，无法自动安装工具链，请手动安装:$_missing" ;;
+    esac
+}
+
+# 只读报告镜像状态：apt|ustc|default|none 与 dnf|ustc|none
+mirror_status() {
+    _root=${1:-}
+    _apt=none; _dnf=none
+    for _f in "$_root"/etc/apt/sources.list "$_root"/etc/apt/sources.list.d/*.list "$_root"/etc/apt/sources.list.d/*.sources; do
+        [ -f "$_f" ] || continue
+        _apt=default
+        if grep -q 'mirrors\.ustc\.edu\.cn' "$_f"; then _apt=ustc; fi
+    done
+    if [ -f "$_root/etc/dnf/repos.override.d/99-ustc.repo" ]; then _dnf=ustc; fi
+    printf 'apt|%s\ndnf|%s\n' "$_apt" "$_dnf"
+}
+
+ustc_apt_rewrite() {
+    _root=${1:-}
+    for _f in "$_root"/etc/apt/sources.list "$_root"/etc/apt/sources.list.d/*.list "$_root"/etc/apt/sources.list.d/*.sources; do
+        [ -f "$_f" ] || continue
+        if [ "$DRY_RUN" -eq 1 ]; then
+            printf '[dry-run] 重写 apt 源为 USTC: %s\n' "$_f"
+            continue
+        fi
+        _tmp=$(mktemp) || return 1
+        # stanza-aware：security 源（含 ubuntu-ports 上的 security suite）保持官方
+        awk '
+            function rw(s) {
+                gsub(/https?:\/\/archive\.ubuntu\.com\/ubuntu/, "https://mirrors.ustc.edu.cn/ubuntu", s)
+                gsub(/https?:\/\/ports\.ubuntu\.com\/ubuntu-ports/, "https://mirrors.ustc.edu.cn/ubuntu-ports", s)
+                gsub(/https?:\/\/deb\.debian\.org\/debian/, "https://mirrors.ustc.edu.cn/debian", s)
+                return s
+            }
+            /^[[:space:]]*$/ {
+                if (stanza != "") { printf "%s", (security ? stanza : rw(stanza)); stanza=""; security=0 }
+                print; next
+            }
+            /^deb(-src)?[ \t]/ {
+                if ($0 ~ /-security/) print; else print rw($0)
+                next
+            }
+            /^Suites:.*-security/ { security=1 }
+            { stanza = stanza $0 "\n" }
+            END { if (stanza != "") printf "%s", (security ? stanza : rw(stanza)) }
+        ' "$_f" > "$_tmp"
+        if cmp -s "$_tmp" "$_f"; then
+            rm -f "$_tmp"
+            ok "USTC 源已是最新: $_f"
+            continue
+        fi
+        sudo_run cp -f "$_f" "$_f.bak.$(date +%s)"
+        sudo_run cp -f "$_tmp" "$_f"
+        rm -f "$_tmp"
+        ok "USTC 源已写入: $_f"
+        APT_MIRROR_CHANGED=1
+    done
+}
+
+ustc_dnf_override() {
+    _root=${1:-}
+    _dst="$_root/etc/dnf/repos.override.d/99-ustc.repo"
+    # 单引号保证 $releasever / $basearch 原样落盘
+    _content='[fedora]
+baseurl=https://mirrors.ustc.edu.cn/fedora/releases/$releasever/Everything/$basearch/os/
+metalink=
+
+[updates]
+baseurl=https://mirrors.ustc.edu.cn/fedora/updates/$releasever/Everything/$basearch/
+metalink='
+    if [ "$DRY_RUN" -eq 1 ]; then
+        printf '[dry-run] mkdir -p %s\n' "$(dirname "$_dst")"
+        printf '[dry-run] cp <99-ustc.repo> %s\n' "$_dst"
+        return 0
+    fi
+    _tmp=$(mktemp) || return 1
+    printf '%s\n' "$_content" > "$_tmp"
+    sudo_run mkdir -p "$(dirname "$_dst")"
+    if [ -f "$_dst" ]; then
+        if cmp -s "$_tmp" "$_dst"; then
+            rm -f "$_tmp"
+            ok "USTC override 已是最新"
+            return 0
+        fi
+        sudo_run cp -f "$_dst" "$_dst.bak.$(date +%s)"
+    fi
+    sudo_run cp -f "$_tmp" "$_dst"
+    rm -f "$_tmp"
+    ok "USTC override 已写入: $_dst"
+}
+
+use_ustc_mirror() {
+    _root=${1:-}
+    _distro=$(detect_distro)
+    IFS='|' read -r _id _vid _cod <<EOF
+$_distro
+EOF
+    log "USTC 镜像（实验性）: ID=$_id VER=$_vid CODENAME=$_cod"
+    if command -v apt-get >/dev/null 2>&1; then
+        # HTTPS 源需要 CA 证书；切换前先用官方 HTTP 源装好 ca-certificates
+        if [ "$DRY_RUN" -eq 0 ] && ! dpkg-query -W -f='${Status}' ca-certificates 2>/dev/null | grep -q 'install ok installed'; then
+            sudo_run apt-get update -qq
+            sudo_run apt-get install -y -qq ca-certificates
+        fi
+        ustc_apt_rewrite "$_root"
+    elif command -v dnf >/dev/null 2>&1; then
+        ustc_dnf_override "$_root"
+    else
+        warn "未发现 apt-get/dnf，跳过 USTC 镜像"
+    fi
+}
+
 # 自举：管道执行（curl ... | bash）时脚本旁没有 resources，先拉取仓库
 ensure_resources() {
     BOOTUP_HOME="${BOOTUP_HOME:-$HOME/.local/share/bootup}"
@@ -577,6 +760,24 @@ doctor() {
         check "依赖: $cmd" command -v "$cmd"
     done
     check "依赖: git" command -v git
+    check "依赖: make" command -v make
+    if command -v cc >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1 || command -v clang >/dev/null 2>&1; then
+        ok "C 编译器: 已找到"
+        passed=$((passed + 1))
+    else
+        fail "C 编译器: 未找到"; failed=$((failed + 1))
+    fi
+    if [ "$DOC_OS" = macos ]; then
+        if [ -n "$(xcode-select -p 2>/dev/null)" ]; then
+            ok "Xcode CLT: $(xcode-select -p)"
+            passed=$((passed + 1))
+        else
+            fail "Xcode CLT: 未安装"; failed=$((failed + 1))
+        fi
+    fi
+    if [ "$USE_USTC" -eq 1 ] && [ "$DOC_OS" = "linux" ]; then
+        log "USTC 镜像只读状态: $(mirror_status | tr '\n' ' ')"
+    fi
     if [ "$DOC_PKG" = "brew" ]; then
         if command -v brew >/dev/null 2>&1; then
             ok "brew: $(brew --version 2>/dev/null | head -1)"
@@ -941,9 +1142,17 @@ for cmd in curl unzip chsh cmp; do
         esac
     fi
 done
+
+# 先检测 macOS 编译工具链（只提示，不自动安装），再按开关切镜像，最后补齐 Linux 最小工具链
+if [ "$OS" = "macos" ]; then check_clt || true; fi
+if [ "$USE_USTC" -eq 1 ] && [ "$OS" = "linux" ]; then use_ustc_mirror; fi
+ensure_toolchain
+
 if [ "$need_apt" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     sudo_run apt-get update -qq
     sudo_run apt-get install -y -qq curl unzip ca-certificates passwd diffutils
+elif [ "$APT_MIRROR_CHANGED" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
+    sudo_run apt-get update -qq
 fi
 if [ "$need_dnf" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
     # Fedora: chsh 在 util-linux，cmp 在 diffutils
