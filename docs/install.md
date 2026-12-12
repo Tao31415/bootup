@@ -15,7 +15,7 @@
 | gh | `gh@latest` | `gh` | gh | GitHub CLI |
 | btop | `btop@latest` | `btop` | btop | 资源监控 |
 | zoxide | `zoxide@latest` | `zoxide` | zoxide | 智能目录跳转 |
-| tree-sitter | `tree-sitter@latest` | `tree-sitter` | tree-sitter | LazyVim 解析器 |
+| tree-sitter | `tree-sitter@latest` | `tree-sitter-cli` | tree-sitter | LazyVim 解析器 |
 | lazygit | `lazygit@latest` | `lazygit` | lazygit | nvim 内嵌 git 客户端 |
 | ripgrep | `ripgrep@latest` | `ripgrep` | rg | 搜索 |
 | fd | `fd@latest` | `fd` | fd | 搜索 |
@@ -71,7 +71,7 @@
 
 ### tree-sitter
 
-- brew 包名 `tree-sitter`；apt/dnf 包名 `tree-sitter-cli`（Ubuntu 24.04 为 0.20.8，偏旧）
+- brew 包名 `tree-sitter-cli`（`tree-sitter` 是无 CLI 的库）；apt/dnf 包名 `tree-sitter-cli`（Ubuntu 24.04 为 0.20.8，偏旧）
 - 上游单文件：`tree-sitter-linux-x64.gz` / `tree-sitter-macos-arm64.gz`
 
 ### lazygit

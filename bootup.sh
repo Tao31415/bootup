@@ -20,7 +20,7 @@
 # 兼容 macOS 自带 bash 3.2：不用关联数组 / ${v^^} / mapfile。
 set -euo pipefail
 
-BOOTUP_VERSION="0.1.0"
+BOOTUP_VERSION="0.2.0"
 # 发行版内置默认源；管道执行时用它，可用 BOOTUP_REPO 覆盖（不依赖 git）
 BOOTUP_REPO_DEFAULT="https://github.com/Tao31415/bootup"
 BOOTUP_REPO="${BOOTUP_REPO:-}"
@@ -52,7 +52,7 @@ starship|starship
 gh|gh
 btop|btop
 zoxide|zoxide
-tree-sitter|tree-sitter
+tree-sitter-cli|tree-sitter
 lazygit|lazygit
 ripgrep|rg
 fd|fd

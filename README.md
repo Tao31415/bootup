@@ -76,7 +76,7 @@ bash bootup.sh --help                     # 完整帮助
 
 - 自动探测 `brew`、`/opt/homebrew/bin/brew`（Apple Silicon）、`/usr/local/bin/brew`（Intel）；找到后注入当前 PATH，不改动系统配置文件。
 - **brew 缺失时默认只提示并跳过工具安装**，不会自作主张安装 Homebrew；需要时显式加 `--install-brew`（非交互执行官方脚本）。
-- 工具映射：`neovim starship gh btop zoxide tree-sitter lazygit ripgrep fd fastfetch fish`，以及 `anomalyco/tap/opencode-v2`（opencode 走官方 tap，brew 会自动添加）。
+- 工具映射：`neovim starship gh btop zoxide tree-sitter-cli lazygit ripgrep fd fastfetch fish`，以及 `anomalyco/tap/opencode-v2`（opencode 走官方 tap，brew 会自动添加）。注意 `tree-sitter` 在 Homebrew 里是**库**，CLI 要用 `tree-sitter-cli`。
 - 已存在的工具按二进制名检测并跳过，不会重复安装。
 - 字体安装到 `~/Library/Fonts`，macOS 无需刷新字体缓存。
 - `--doctor` 在 macOS 上检查 brew 与工具、fish 的 `00-brew.fish`、字体目录、登录 shell（用 `dscl` 替代 Linux 的 `getent`）。
@@ -106,7 +106,7 @@ curl -fsSL https://gitee.com/tao2333/bootup/releases/download/shell-latest/resou
 
 ## 版本
 
-版本号是 `bootup.sh` 顶部的 `BOOTUP_VERSION`（当前 `0.1.0`），用 `--version` 查看。
+版本号是 `bootup.sh` 顶部的 `BOOTUP_VERSION`（当前 `0.2.0`），用 `--version` 查看。
 发布时手动按语义化版本递增：修复用 `0.1.x`，新功能用 `0.x.0`。
 脚本每天最多检查一次远端同名分支的版本号并提示更新。
 
