@@ -97,9 +97,10 @@ bash bootup.sh --help                     # 完整帮助
 
 ## 预选的核心工具
 
-neovim · starship · gh · btop · zoxide · lazygit · ripgrep · fd · fastfetch · fish · opencode
+neovim · starship · gh · btop · zoxide · fd · fastfetch · fish · fzf · tailscale · mole
 
-其余可选工具（bat / fzf / hugo / yazi / ffmpeg / GUI cask 等）见 [`docs/install.md`](docs/install.md) §1 的完整目录。
+其中 `mole` 是 macOS 专用的硬盘清理/卸载工具，Linux 上会告警跳过；其余 10 项两端通用。
+`lazygit` / `ripgrep` / `opencode` 已移到可选列表。完整目录见 [`docs/install.md`](docs/install.md) §1。
 
 ## Release 打包
 
